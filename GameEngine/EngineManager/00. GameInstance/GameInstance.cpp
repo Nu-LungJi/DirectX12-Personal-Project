@@ -62,32 +62,27 @@ void GameInstance::LateUpdate() {
 }
 
 HRESULT GameInstance::Render() noexcept {
-    if (m_bResizePending)
-    {
-        m_bResizePending = false;
+    const bool WindowResizePending = m_bResizePending;
 
-        HRESULT Result = m_pGraphicDevice.Resize(m_iPendingWidth, m_iPendingHeight);
-        if (Result != S_OK) return Result;
-        
-        Result = m_pRenderManager.Resize();
+    if (WindowResizePending) {
+        const HRESULT Result =  m_pGraphicDevice.Resize(m_iPendingWidth, m_iPendingHeight);
+
+        if (Result == S_FALSE) return S_FALSE;
+      
         if (FAILED(Result)) return Result;
-        
-        Result = Update_CameraProjection();
-        if (FAILED(Result)) return Result;
+    }
+
+    if (WindowResizePending || m_pRenderManager.Has_PendingGraphicsQuality()) {
+        DX_TRY(m_pRenderManager.Resize());
+    }
+
+    if (WindowResizePending) {
+        DX_TRY(Update_CameraProjection());
+        m_bResizePending = false;
     }
 
     HRESULT Result = m_pGraphicDevice.Begin_Frame();
     if (Result != S_OK) return Result;
-    
-    Result = Initialize_TestMesh();
-    if (FAILED(Result)) return Result;
-    
-    m_pRenderManager.Clear_DrawList();
-
-    {
-        CPU_PROFILE_SCOPE("Update_LightingConstants");
-        DX_TRY(Submit_TestMeshes());
-    }
     
     auto* CommandList = m_pGraphicDevice.Get_CommandList();
     const auto View = m_pGraphicDevice.Get_CurrentView();
@@ -106,17 +101,18 @@ HRESULT GameInstance::Render() noexcept {
     }
     
     DX_TRY(Initialize_TestMesh());
+    m_pRenderManager.Clear_DrawList();
     
     // Debug GUI Render
     m_pEngineGUI.Begin_Frame();
-    m_pEngineGUI.Draw_DebugWindow();
+    m_pEngineGUI.Draw_DebugWindow(m_pRenderManager);
     
     {
         CPU_PROFILE_SCOPE("TestMeshEditor");
         Update_TestMeshEditor();
     }
     
-    m_pRenderManager.Clear_DrawList();
+    DX_TRY(Submit_TestMeshes());
     
     {
         CPU_PROFILE_SCOPE("m_pRenderManager::Render");

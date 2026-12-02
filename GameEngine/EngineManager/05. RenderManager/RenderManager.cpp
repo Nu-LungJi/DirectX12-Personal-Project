@@ -334,35 +334,34 @@ HRESULT RenderManager::Render() {
     return m_ToneMappingPass.Render(*this);
 }
 
-HRESULT RenderManager::Resolve_TargetSize(const TargetSizeDesc& Desc, uint32_t& Width, uint32_t& Height) const {
+HRESULT RenderManager::Resolve_TargetSize(const TargetSizeDesc& Desc, GraphicsQuality Quality, uint32_t& Width, uint32_t& Height) const {
     double TargetWidth = 0;
     double TargetHeight = 0;
     
     switch (Desc.m_Policy) {
-    case TargetSizePolicy::Fixed:
-        {
-            TargetWidth = Desc.m_iWidth;
+    case TargetSizePolicy::Fixed: {
+            TargetWidth  = Desc.m_iWidth;
             TargetHeight = Desc.m_iHeight;
             break;
         }
         
 
-    case TargetSizePolicy::Relative:
-        {
-            if (!m_pGraphicDevice || !m_pGraphicDevice->Get_Device())
-                return E_UNEXPECTED;
+    case TargetSizePolicy::Relative: {
+            if (!m_pGraphicDevice || !m_pGraphicDevice->Get_Device()) return E_UNEXPECTED;
 
-            if (!std::isfinite(Desc.m_fRenderTargetScale) || Desc.m_fRenderTargetScale <= 0.f)
-                return E_INVALIDARG;
+            if (!std::isfinite(Desc.m_fRenderTargetScale) || Desc.m_fRenderTargetScale <= 0.f) return E_INVALIDARG;
 
             const auto& DeviceDesc = m_pGraphicDevice->Get_GraphicDeviceDesc();
+            if (DeviceDesc.m_iWindowWidth == 0 || DeviceDesc.m_iWindowHeight == 0) return E_INVALIDARG;
 
-            if (DeviceDesc.m_iWindowWidth == 0 || DeviceDesc.m_iWindowHeight == 0)
-                return E_INVALIDARG;
+            const auto PresetIndex = static_cast<size_t>(Quality);
+            if (PresetIndex >= GraphicsPresetLookUp.size()) return E_INVALIDARG;
 
-            TargetWidth  = std::ceil(static_cast<double>(DeviceDesc.m_iWindowWidth) * Desc.m_fRenderTargetScale);
-            TargetHeight = std::ceil(static_cast<double>(DeviceDesc.m_iWindowHeight) * Desc.m_fRenderTargetScale);
-            
+            const double Scale = static_cast<double>(Desc.m_fRenderTargetScale)
+                               * GraphicsPresetLookUp[PresetIndex].m_fRenderScale;
+
+            TargetWidth  = std::ceil(DeviceDesc.m_iWindowWidth  * Scale);
+            TargetHeight = std::ceil(DeviceDesc.m_iWindowHeight * Scale);
             break;
         }
 
@@ -380,14 +379,14 @@ HRESULT RenderManager::Resolve_TargetSize(const TargetSizeDesc& Desc, uint32_t& 
     return S_OK;
 }
 
-HRESULT RenderManager::Create_RenderTarget(RenderTargetEntry& Entry) const {
+HRESULT RenderManager::Create_RenderTarget(RenderTargetEntry& Entry, GraphicsQuality Quality) const {
     if (!m_pGraphicDevice || !m_pGraphicDevice->Get_Device()) return E_UNEXPECTED;
 
     if (Entry.m_pRenderTargetResource) return E_UNEXPECTED;
 
     auto Desc = Entry.m_Desc.m_RenderTargetDesc;
 
-    HRESULT Result = Resolve_TargetSize(Entry.m_Desc.m_SizeDesc, Desc.RenderTargetWidth, Desc.RenderTargetHeight);
+    HRESULT Result = Resolve_TargetSize(Entry.m_Desc.m_SizeDesc, Quality, Desc.RenderTargetWidth, Desc.RenderTargetHeight);
     if (FAILED(Result)) return Result;
 
     auto Resource = std::make_unique<RenderTargetResource>();
@@ -400,14 +399,14 @@ HRESULT RenderManager::Create_RenderTarget(RenderTargetEntry& Entry) const {
     return S_OK;
 }
 
-HRESULT RenderManager::Create_DepthTarget(DepthTargetEntry& Entry) const {
+HRESULT RenderManager::Create_DepthTarget(DepthTargetEntry& Entry, GraphicsQuality Quality) const {
     if (!m_pGraphicDevice || !m_pGraphicDevice->Get_Device()) return E_UNEXPECTED;
 
     if (Entry.m_pDepthTargetResource) return E_UNEXPECTED;
 
     auto Desc = Entry.m_Desc.m_RenderTargetDesc;
 
-    HRESULT Result = Resolve_TargetSize(Entry.m_Desc.m_SizeDesc, Desc.DepthTargetWidth, Desc.DepthTargetHeight);
+    HRESULT Result = Resolve_TargetSize(Entry.m_Desc.m_SizeDesc, Quality, Desc.DepthTargetWidth, Desc.DepthTargetHeight);
     if (FAILED(Result))return Result;
 
     auto Resource = std::make_unique<DepthTargetResource>();
@@ -539,7 +538,7 @@ HRESULT RenderManager::Register_RenderTarget(const RenderTargetRegistration& Des
     Entry.m_Desc = Desc;
     
     // Create, Register RenderTarget on RTVList.
-    HRESULT Result = Create_RenderTarget(Entry);
+    HRESULT Result = Create_RenderTarget(Entry, m_AppliedQuality);
     if (FAILED(Result)) return Result;
     
     m_RenderTargetList[Index] = std::move(Entry);
@@ -562,7 +561,7 @@ HRESULT RenderManager::Register_DepthTarget(const DepthTargetRegistration& Desc,
     Entry.m_Desc = Desc;
     
     // Create, Register DepthTarget on DSVList.
-    HRESULT Result = Create_DepthTarget(Entry);
+    HRESULT Result = Create_DepthTarget(Entry, m_AppliedQuality);
     if (FAILED(Result)) return Result;
     
     m_DepthTargetList[Index] = std::move(Entry);
@@ -606,60 +605,74 @@ void RenderManager::ShutDown() {
     m_pGraphicDevice = nullptr;
 }
 
-HRESULT RenderManager::Resize() const {
-    if (!m_pGraphicDevice || !m_pGraphicDevice->Get_Device()) return E_UNEXPECTED;
-    
-    for (auto& Entry : m_RenderTargetList) {
-        // When RTV Size Policy is Fixed(not relative on Screen), Leave it undisturbed.
-        if (!Entry.m_pRenderTargetResource || Entry.m_Desc.m_SizeDesc.m_Policy == TargetSizePolicy::Fixed)
+HRESULT RenderManager::Resize() {
+    if (!m_pGraphicDevice || !m_pGraphicDevice->Get_Device())
+        return E_UNEXPECTED;
+
+    const GraphicsQuality Quality = m_RequestedQuality;
+
+    decltype(m_RenderTargetList) NewColors{};
+    decltype(m_DepthTargetList) NewDepths{};
+    bool HasReplacements = false;
+
+    for (size_t i = 0; i < m_RenderTargetList.size(); ++i) {
+        const auto& Entry = m_RenderTargetList[i];
+        const auto& SizeDesc = Entry.m_Desc.m_SizeDesc;
+
+        if (!Entry.m_pRenderTargetResource || SizeDesc.m_Policy == TargetSizePolicy::Fixed)
             continue;
-        
-        uint32_t Width = 0, Height = 0;
-        HRESULT Result = Resolve_TargetSize(Entry.m_Desc.m_SizeDesc, Width, Height);
-        if (FAILED(Result)) return Result;
-        
-        auto& Resource = *Entry.m_pRenderTargetResource;
-        const auto& Current = Resource.Get_RenderTargetDesc();
-        
-        // When Screen Size has not changed, RTV will not be changed.
-        if (Current.RenderTargetWidth == Width && Current.RenderTargetHeight == Height) continue;
-        
-        // Regenerate RenderTarget with new RTV Size.
-        auto Desc = Entry.m_Desc.m_RenderTargetDesc;
-        Desc.RenderTargetWidth  = Width;
-        Desc.RenderTargetHeight = Height;
 
-        Resource.ShutDown();
+        uint32_t Width = 0;
+        uint32_t Height = 0;
+        DX_TRY(Resolve_TargetSize(SizeDesc, Quality, Width, Height));
 
-        Result = Resource.Initialize(*m_pGraphicDevice, Desc);
-        if (FAILED(Result)) return Result;
-    }
-    
-    for (auto& Entry : m_DepthTargetList) {
-        // When DSV Size Policy is Fixed(not relative on Screen), Leave it undisturbed.
-        if (!Entry.m_pDepthTargetResource || Entry.m_Desc.m_SizeDesc.m_Policy == TargetSizePolicy::Fixed)
+        const auto& Current = Entry.m_pRenderTargetResource->Get_RenderTargetDesc();
+        if (Current.RenderTargetWidth == Width && Current.RenderTargetHeight == Height)
             continue;
-        
-        uint32_t Width = 0, Height = 0;
-        HRESULT Result = Resolve_TargetSize(Entry.m_Desc.m_SizeDesc, Width, Height);
-        if (FAILED(Result)) return Result;
-        
-        auto& Resource = *Entry.m_pDepthTargetResource;
-        const auto& Current = Resource.Get_DepthTargetDesc();
-        
-        // When Screen Size has not changed, DSV will not be changed.
-        if (Current.DepthTargetWidth == Width && Current.DepthTargetHeight == Height) continue;
-        
-        // Regenerate RenderTarget with new DSV Size.
-        auto Desc = Entry.m_Desc.m_RenderTargetDesc;
-        Desc.DepthTargetWidth  = Width;
-        Desc.DepthTargetHeight = Height;
 
-        Resource.ShutDown();
-
-        Result = Resource.Initialize(*m_pGraphicDevice, Desc);
-        if (FAILED(Result)) return Result;
+        NewColors[i].m_Desc = Entry.m_Desc;
+        DX_TRY(Create_RenderTarget(NewColors[i], Quality));
+        HasReplacements = true;
     }
-    
+
+    for (size_t i = 0; i < m_DepthTargetList.size(); ++i) {
+        const auto& Entry = m_DepthTargetList[i];
+        const auto& SizeDesc = Entry.m_Desc.m_SizeDesc;
+
+        if (!Entry.m_pDepthTargetResource || SizeDesc.m_Policy == TargetSizePolicy::Fixed)
+            continue;
+
+        uint32_t Width = 0;
+        uint32_t Height = 0;
+        DX_TRY(Resolve_TargetSize(SizeDesc, Quality, Width, Height));
+
+        const auto& Current = Entry.m_pDepthTargetResource->Get_DepthTargetDesc();
+        if (Current.DepthTargetWidth == Width && Current.DepthTargetHeight == Height)
+            continue;
+
+        NewDepths[i].m_Desc = Entry.m_Desc;
+        DX_TRY(Create_DepthTarget(NewDepths[i], Quality));
+        HasReplacements = true;
+    }
+
+    if (HasReplacements) {
+        DX_TRY(m_pGraphicDevice->Wait_ForGPU());
+
+        for (size_t i = 0; i < NewColors.size(); ++i) {
+            if (NewColors[i].m_pRenderTargetResource) {
+                m_RenderTargetList[i].m_pRenderTargetResource =
+                    std::move(NewColors[i].m_pRenderTargetResource);
+            }
+        }
+
+        for (size_t i = 0; i < NewDepths.size(); ++i) {
+            if (NewDepths[i].m_pDepthTargetResource) {
+                m_DepthTargetList[i].m_pDepthTargetResource =
+                    std::move(NewDepths[i].m_pDepthTargetResource);
+            }
+        }
+    }
+
+    m_AppliedQuality = Quality;
     return S_OK;
 }

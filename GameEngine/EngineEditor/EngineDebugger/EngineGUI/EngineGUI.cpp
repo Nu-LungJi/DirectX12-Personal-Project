@@ -1,5 +1,7 @@
 ﻿#include "EngineGUI.h"
 #include "GraphicDevice.h"
+#include "GraphicsTypes.h"
+#include "RenderManager.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
@@ -153,7 +155,7 @@ void ENGINE::EngineGUI::Begin_Frame() {
     ImGuizmo::BeginFrame();
 }
 
-void ENGINE::EngineGUI::Draw_DebugWindow() {
+void ENGINE::EngineGUI::Draw_DebugWindow(RenderManager& Renderer) {
     if (!m_bInitialized) return;
     if (ImGui::Begin("Engine Debugger")) {
         ImGui::TextUnformatted("ImGui Connected.");
@@ -161,6 +163,29 @@ void ENGINE::EngineGUI::Draw_DebugWindow() {
 
         if (ImGui::Button("Open CPU Profiler")) {
             m_CPUProfilerPanel.Set_Open(true);
+        }
+        ImGui::Separator();
+
+        const auto Requested = Renderer.Get_RequestedGraphicsQuality();
+        const auto& Preset = GraphicsPresetLookUp[static_cast<size_t>(Requested)];
+
+        if (ImGui::BeginCombo("Graphics Quality", Preset.m_Name)) {
+            for (size_t i = 0; i < GraphicsPresetLookUp.size(); ++i) {
+                const auto Quality = static_cast<GraphicsQuality>(i);
+                const bool Selected = Quality == Requested;
+
+                if (ImGui::Selectable(GraphicsPresetLookUp[i].m_Name, Selected))
+                    Renderer.Request_GraphicsQuality(Quality);
+
+                if (Selected)
+                    ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndCombo();
+        }
+
+        if (const auto* SceneColor = Renderer.Get_RenderTarget(RenderTargetID::SceneColor)) {
+            const auto& Desc = SceneColor->Get_RenderTargetDesc();
+            ImGui::Text("Render resolution: %u x %u", Desc.RenderTargetWidth, Desc.RenderTargetHeight);
         }
     }
     

@@ -8,13 +8,14 @@ namespace ax::NodeEditor { struct EditorContext; }
 
 ENGINE_START
 class GraphicDevice;
+class RenderManager;
 class ENGINE_DLL EngineGUI final : public Interface::Uncopyable {
 public:
     HRESULT Initialize(GraphicDevice& Device);
     void Shutdown();
 
     void Begin_Frame();
-    void Draw_DebugWindow();
+    void Draw_DebugWindow(RenderManager& Renderer);
     void Render() const;
     
 public:

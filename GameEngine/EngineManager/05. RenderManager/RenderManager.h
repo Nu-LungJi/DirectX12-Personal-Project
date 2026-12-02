@@ -122,7 +122,7 @@ public:
     
     void    ShutDown();
     
-    HRESULT Resize() const;
+    HRESULT Resize();
  
 private:
     HRESULT Begin_Pass(std::span<const RenderTargetID> ColorTargets, DepthTargetID DepthTarget = DepthTargetID::Count, bool Clear = true);
@@ -167,6 +167,8 @@ public:
 
     GraphicsQuality Get_RequestedGraphicsQuality() const { return m_RequestedQuality; }
     
+    bool Has_PendingGraphicsQuality() const noexcept {  return m_RequestedQuality != m_AppliedQuality; }
+    
 private:
     HRESULT Initialize_DefaultTargets();
     
@@ -181,10 +183,10 @@ private:
         std::unique_ptr<DepthTargetResource> m_pDepthTargetResource;
     };
     
-    HRESULT Resolve_TargetSize(const TargetSizeDesc& Desc, uint32_t& Width, uint32_t& Height) const;
+    HRESULT Resolve_TargetSize(const TargetSizeDesc& Desc, GraphicsQuality Quality, uint32_t& Width, uint32_t& Height) const;
 
-    HRESULT Create_RenderTarget(RenderTargetEntry& Entry) const;
-    HRESULT Create_DepthTarget(DepthTargetEntry& Entry) const;
+    HRESULT Create_RenderTarget(RenderTargetEntry& Entry, GraphicsQuality Quality) const;
+    HRESULT Create_DepthTarget(DepthTargetEntry& Entry, GraphicsQuality Quality) const;
     
 private:
     struct PassTargets {
