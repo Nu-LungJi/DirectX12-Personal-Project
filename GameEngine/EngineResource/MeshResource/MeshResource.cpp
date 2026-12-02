@@ -1,5 +1,6 @@
 ﻿#include "MeshResource.h"
 
+#include "EngineDebugger.h"
 #include "EngineUtility.h"
 ENGINE_USE
 
@@ -122,8 +123,9 @@ HRESULT MeshResource::CreateBuffer(ID3D12Device* Device, const void* Data, uint6
     const CD3DX12_HEAP_PROPERTIES   UploadHeap  = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
     const CD3DX12_RESOURCE_DESC     BufferDesc  = CD3DX12_RESOURCE_DESC::Buffer(ByteCount);
 
+
     HRESULT Result = Device->CreateCommittedResource(&DefaultHeap, D3D12_HEAP_FLAG_NONE, &BufferDesc,
-       D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(Buffer.GetAddressOf()));
+    D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(Buffer.GetAddressOf()));
 
     if (FAILED(Result)) return Result;
 
@@ -144,7 +146,7 @@ HRESULT MeshResource::CreateBuffer(ID3D12Device* Device, const void* Data, uint6
     return S_OK;
 }
 
-void MeshResource::Release_UploadBuffer() const {
-    m_pVertexUploadBuffer->Release();
-    m_pIndexUploadBuffer->Release();
+void MeshResource::Release_UploadBuffer() {
+    m_pVertexUploadBuffer.Reset();
+    m_pIndexUploadBuffer.Reset();
 }

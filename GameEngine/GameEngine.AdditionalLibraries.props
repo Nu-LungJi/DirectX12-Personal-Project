@@ -20,7 +20,11 @@
 		$(EngineLibraryRoot)GameInput;
 
 		$(EngineLibraryRoot)DirectXHeader;	
-		$(EngineLibraryRoot)MeshOptimizer;	
+		$(EngineLibraryRoot)MeshOptimizer;
+		$(EngineLibraryRoot)IMGUI;
+		$(EngineLibraryRoot)IMGUIZMO;
+		$(EngineLibraryRoot)NodeEditor;
+		$(EngineLibraryRoot)PlotEditor;
 
 		%(AdditionalLibraryDirectories)
 	</AdditionalLibraryDirectories>

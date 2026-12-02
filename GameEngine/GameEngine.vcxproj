@@ -20,6 +20,7 @@
     <ProjectGuid>{c60be83d-f92e-48bb-b11d-905f7402ac98}</ProjectGuid>
     <RootNamespace>GameEngine</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <VCToolsVersion>14.51.36231</VCToolsVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
@@ -39,6 +40,10 @@
   </PropertyGroup>
   <PropertyGroup Label="Configuration" Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">
     <PlatformToolset>v145</PlatformToolset>
+    <EnableUnitySupport>true</EnableUnitySupport>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="ExtensionSettings">
@@ -72,11 +77,18 @@
     <IntDir>$(SolutionDir)GameEngine\$(Configuration)\</IntDir>
     <LibraryPath>$(LibraryPath);C:\Users\Yun\vcpkg\installed\x64-windows\lib</LibraryPath>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">
+    <TargetExt>.dll</TargetExt>
+    <OutDir>$(SolutionDir)GameEngine\Bin\</OutDir>
+    <IntDir>$(SolutionDir)GameEngine\$(Configuration)\</IntDir>
+    <IncludePath>$(WindowsSDK_IncludePath);$(IncludePath)</IncludePath>
+    <LibraryPath>$(LibraryPath);C:\Users\Yun\vcpkg\installed\x64-windows\lib</LibraryPath>
+  </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;ENGINE_EXPORTS;NOMINMAX;IMGUI_API=__declspec(dllimport);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;ENGINE_EXPORTS;IMGUI_DEFINE_MATH_OPERATORS;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -84,8 +96,8 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      	<AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-	<AdditionalDependencies>%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -94,7 +106,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;ENGINE_EXPORTS;NOMINMAX;IMGUI_API=__declspec(dllimport);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;ENGINE_EXPORTS;IMGUI_DEFINE_MATH_OPERATORS;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -102,36 +114,123 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      	<AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-	<AdditionalDependencies>%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">
     <ClCompile>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <PreprocessorDefinitions>_PROFILE;ENGINE_EXPORTS;IMGUI_DEFINE_MATH_OPERATORS;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
-      	<AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-	<AdditionalDependencies>%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="..\Extension\IMGUIZMO\GraphEditor.h" />
+    <ClInclude Include="..\Extension\IMGUIZMO\ImCurveEdit.h" />
+    <ClInclude Include="..\Extension\IMGUIZMO\ImGradient.h" />
+    <ClInclude Include="..\Extension\IMGUIZMO\ImGuizmo.h" />
+    <ClInclude Include="..\Extension\IMGUIZMO\ImLightRig.h" />
+    <ClInclude Include="..\Extension\IMGUIZMO\ImSequencer.h" />
+    <ClInclude Include="..\Extension\IMGUIZMO\ImVectorEditor.h" />
+    <ClInclude Include="..\Extension\IMGUIZMO\ImZoomSlider.h" />
+    <ClInclude Include="..\Extension\NodeEditor\crude_json.h" />
+    <ClInclude Include="..\Extension\NodeEditor\imgui_bezier_math.h" />
+    <ClInclude Include="..\Extension\NodeEditor\imgui_bezier_math.inl" />
+    <ClInclude Include="..\Extension\NodeEditor\imgui_canvas.h" />
+    <ClInclude Include="..\Extension\NodeEditor\imgui_extra_math.h" />
+    <ClInclude Include="..\Extension\NodeEditor\imgui_extra_math.inl" />
+    <ClInclude Include="..\Extension\NodeEditor\imgui_node_editor.h" />
+    <ClInclude Include="..\Extension\NodeEditor\imgui_node_editor_internal.h" />
+    <ClInclude Include="..\Extension\NodeEditor\imgui_node_editor_internal.inl" />
+    <ClInclude Include="..\Extension\PlotEditor\implot.h" />
+    <ClInclude Include="..\Extension\PlotEditor\implot_internal.h" />
+    <ClInclude Include="EngineCommonHeader\Engine_Debug.h" />
     <ClInclude Include="EngineCommonHeader\Engine_Default.h" />
     <ClInclude Include="EngineCommonHeader\Engine_Interface.h" />
+    <ClInclude Include="EngineComponent\GameObject\GameObject.h" />
+    <ClInclude Include="EngineComponent\Scene\Scene.h" />
+    <ClInclude Include="EngineComponent\Transform\Transform.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineDebugger\EngineDebugger.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineDiagnostics\EngineDiagnostics.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineGUI\EngineGUI.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineGUI\Profiler\EngineCPUProfilerGUI.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineLogger\DebugLogSink.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineLogger\EngineLogger.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineLogger\FileLogSink.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineLogger\LoggerService.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineProfiler\CPUProfiler\CPUProfileAnalyzer\EngineCPUAnalysisTypes.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineProfiler\CPUProfiler\CPUProfileAnalyzer\EngineCPUAnalyzer.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineProfiler\CPUProfiler\EngineCPUProfiler.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineProfiler\CPUProfiler\EngineCPUProfileScope.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineProfiler\CPUProfiler\EngineCPUProfileTypes.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineProfiler\GPUProfiler\EngineGPUProfiler.h" />
+    <ClInclude Include="EngineEditor\EngineMaterialEditor\EngineMaterialEditor.h" />
+    <ClInclude Include="EngineEditor\EngineObjectPool\EngineObjectPool.h" />
+    <ClInclude Include="EngineEditor\EngineThreadPool\EngineThreadPool.h" />
     <ClInclude Include="EngineEditor\EngineUtility\EngineUtility.h" />
     <ClInclude Include="EngineManager\00. GameInstance\GameInstance.h" />
     <ClInclude Include="EngineManager\01. GraphicDevice\GraphicDevice.h" />
+    <ClInclude Include="EngineManager\01. GraphicDevice\GraphicsTypes.h" />
     <ClInclude Include="EngineManager\02. TimeManager\TimeManager.h" />
     <ClInclude Include="EngineManager\03. GameController\GameController.h" />
     <ClInclude Include="EngineManager\05. RenderManager\RenderManager.h" />
     <ClInclude Include="EngineManager\04. SoundManager\SoundManager.h" />
     <ClInclude Include="EngineManager\06. ShaderManager\ShaderManager.h" />
     <ClInclude Include="EngineManager\07. LightManager\LightManager.h" />
+    <ClInclude Include="EngineObject\Camera\Camera.h" />
+    <ClInclude Include="EngineResource\DepthStencilResource\DepthTargetResource.h" />
+    <ClInclude Include="EngineResource\GPUBuffer\UploadBuffer\UploadBuffer.h" />
     <ClInclude Include="EngineResource\MeshResource\MeshResource.h" />
+    <ClInclude Include="EngineResource\RenderPass\DebugView\DebugView.h" />
+    <ClInclude Include="EngineResource\RenderPass\LightPass\LightPass.h" />
+    <ClInclude Include="EngineResource\RenderPass\ToneMappingPass\ToneMappingPass.h" />
+    <ClInclude Include="EngineResource\RenderTargetResource\RenderTargetResource.h" />
     <ClInclude Include="EngineResource\ShaderResource\ShaderResource.h" />
     <ClInclude Include="EngineResource\SoundResource\SoundResource.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\Extension\IMGUIZMO\GraphEditor.cpp" />
+    <ClCompile Include="..\Extension\IMGUIZMO\ImCurveEdit.cpp" />
+    <ClCompile Include="..\Extension\IMGUIZMO\ImGradient.cpp" />
+    <ClCompile Include="..\Extension\IMGUIZMO\ImGuizmo.cpp" />
+    <ClCompile Include="..\Extension\IMGUIZMO\ImSequencer.cpp" />
+    <ClCompile Include="..\Extension\IMGUIZMO\ImVectorEditor.cpp" />
+    <ClCompile Include="..\Extension\IMGUI\imgui.cpp" />
+    <ClCompile Include="..\Extension\IMGUI\imgui_demo.cpp" />
+    <ClCompile Include="..\Extension\IMGUI\imgui_draw.cpp" />
+    <ClCompile Include="..\Extension\IMGUI\imgui_impl_dx12.cpp" />
+    <ClCompile Include="..\Extension\IMGUI\imgui_impl_win32.cpp" />
+    <ClCompile Include="..\Extension\IMGUI\imgui_tables.cpp" />
+    <ClCompile Include="..\Extension\IMGUI\imgui_widgets.cpp" />
+    <ClCompile Include="..\Extension\NodeEditor\crude_json.cpp" />
+    <ClCompile Include="..\Extension\NodeEditor\imgui_canvas.cpp" />
+    <ClCompile Include="..\Extension\NodeEditor\imgui_node_editor.cpp" />
+    <ClCompile Include="..\Extension\NodeEditor\imgui_node_editor_api.cpp" />
+    <ClCompile Include="..\Extension\PlotEditor\implot.cpp" />
+    <ClCompile Include="..\Extension\PlotEditor\implot_demo.cpp" />
+    <ClCompile Include="..\Extension\PlotEditor\implot_items.cpp" />
+    <ClCompile Include="EngineComponent\GameObject\GameObject.cpp" />
+    <ClCompile Include="EngineComponent\Scene\Scene.cpp" />
+    <ClCompile Include="EngineComponent\Transform\Transform.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineDebugger\EngineDebugger.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineDiagnostics\EngineDiagnostics.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineGUI\EngineGUI.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineGUI\Profiler\EngineCPUProfilerGUI.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineLogger\DebugLogSink.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineLogger\EngineLogger.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineLogger\FileLogSink.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineLogger\LoggerService.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineProfiler\CPUProfiler\CPUProfileAnalyzer\EngineCPUAnalyzer.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineProfiler\CPUProfiler\EngineCPUProfiler.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineProfiler\CPUProfiler\EngineCPUProfileScope.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineProfiler\GPUProfiler\EngineGPUProfiler.cpp" />
+    <ClCompile Include="EngineEditor\EngineMaterialEditor\EngineMaterialEditor.cpp" />
+    <ClCompile Include="EngineEditor\EngineObjectPool\EngineObjectPool.cpp" />
+    <ClCompile Include="EngineEditor\EngineThreadPool\EngineThreadPool.cpp" />
     <ClCompile Include="EngineEditor\EngineUtility\EngineUtility.cpp" />
     <ClCompile Include="EngineManager\00. GameInstance\GameInstance.cpp" />
     <ClCompile Include="EngineManager\01. GraphicDevice\GraphicDevice.cpp" />
@@ -141,15 +240,24 @@
     <ClCompile Include="EngineManager\04. SoundManager\SoundManager.cpp" />
     <ClCompile Include="EngineManager\06. ShaderManager\ShaderManager.cpp" />
     <ClCompile Include="EngineManager\07. LightManager\LightManager.cpp" />
+    <ClCompile Include="EngineObject\Camera\Camera.cpp" />
+    <ClCompile Include="EngineResource\DepthStencilResource\DepthTargetResource.cpp" />
+    <ClCompile Include="EngineResource\GPUBuffer\UploadBuffer\UploadBuffer.cpp" />
     <ClCompile Include="EngineResource\MeshResource\MeshResource.cpp" />
+    <ClCompile Include="EngineResource\RenderPass\DebugView\DebugView.cpp" />
+    <ClCompile Include="EngineResource\RenderPass\LightPass\LightPass.cpp" />
+    <ClCompile Include="EngineResource\RenderPass\ToneMappingPass\ToneMappingPass.cpp" />
+    <ClCompile Include="EngineResource\RenderTargetResource\RenderTargetResource.cpp" />
     <ClCompile Include="EngineResource\ShaderResource\ShaderResource.cpp" />
     <ClCompile Include="EngineResource\SoundResource\SoundResource.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <Folder Include="EngineShader\" />
+    <Content Include="EngineCommonHeader\Engine_Struct.h" />
+    <Content Include="EngineEditor\EngineDebugger\EngineDiagnostics\EngineDiagnosticsLookUp.h" />
+    <Content Include="EngineEditor\EngineDebugger\EngineLogger\LogTypeLookUp.h" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="EngineCommonHeader\Engine_Struct.h" />
+    <Folder Include="EngineShader\" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
