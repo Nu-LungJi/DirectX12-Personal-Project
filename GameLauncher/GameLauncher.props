@@ -9,19 +9,19 @@
 
 <DxcRoot>$(ExtensionIncludeRoot)DXC\</DxcRoot>
 
-<ClientCommonHeaderDirectories>$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientCommonHeader', '*', System.IO.SearchOption.AllDirectories))</ClientCommonHeaderDirectories>
+<ClientCommonHeaderDirectories Condition="Exists('$(ClientIncludeRoot)ClientCommonHeader')">$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientCommonHeader', '*', System.IO.SearchOption.AllDirectories))</ClientCommonHeaderDirectories>
 
-<ClientLauncherDirectories>$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientLauncher', '*', System.IO.SearchOption.AllDirectories))</ClientLauncherDirectories>
+<ClientLauncherDirectories Condition="Exists('$(ClientIncludeRoot)ClientLauncher')">$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientLauncher', '*', System.IO.SearchOption.AllDirectories))</ClientLauncherDirectories>
 
-<ClientManagerDirectories>$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientManager', '*', System.IO.SearchOption.AllDirectories))</ClientManagerDirectories>
+<ClientManagerDirectories Condition="Exists('$(ClientIncludeRoot)ClientManager')">$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientManager', '*', System.IO.SearchOption.AllDirectories))</ClientManagerDirectories>
 
-<ClientEditorDirectories>$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientEditor', '*', System.IO.SearchOption.AllDirectories))</ClientEditorDirectories>
+<ClientEditorDirectories Condition="Exists('$(ClientIncludeRoot)ClientEditor')">$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientEditor', '*', System.IO.SearchOption.AllDirectories))</ClientEditorDirectories>
 
-<ClientGameObjectDirectories>$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientGameObject', '*', System.IO.SearchOption.AllDirectories))</ClientGameObjectDirectories>
+<ClientGameObjectDirectories Condition="Exists('$(ClientIncludeRoot)ClientGameObject')">$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientGameObject', '*', System.IO.SearchOption.AllDirectories))</ClientGameObjectDirectories>
 
-<ClientResourceDirectories>$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientResource', '*', System.IO.SearchOption.AllDirectories))</ClientResourceDirectories>
+<ClientResourceDirectories Condition="Exists('$(ClientIncludeRoot)ClientResource')">$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientResource', '*', System.IO.SearchOption.AllDirectories))</ClientResourceDirectories>
 
-<ClientShaderDirectories>$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientShader', '*', System.IO.SearchOption.AllDirectories))</ClientShaderDirectories>
+<ClientShaderDirectories Condition="Exists('$(ClientIncludeRoot)ClientShader')">$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientShader', '*', System.IO.SearchOption.AllDirectories))</ClientShaderDirectories>
 
 <ClientHeaderDirectories>
       	$(ClientIncludeRoot);
