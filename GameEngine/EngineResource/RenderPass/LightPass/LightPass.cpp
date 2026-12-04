@@ -3,6 +3,9 @@
 #include "GraphicDevice.h"
 #include "RenderManager.h"
 #include "ShaderManager.h"
+#include "EngineDebugger.h"
+#include "EngineLogger.h"
+
 ENGINE_USE
 
 LightPass::~LightPass() { ShutDown(); }
@@ -104,7 +107,8 @@ HRESULT LightPass::Create_PipelineState(const GraphicDevice& Device, DXGI_FORMAT
     Desc.NumRenderTargets = 1;
     Desc.RTVFormats[0] = OutputFormat;
 
-    return Device.Get_Device()->CreateGraphicsPipelineState(&Desc, IID_PPV_ARGS(m_PipelineState.GetAddressOf()));
+    return DX_CHECK(Device.Get_Device()->CreateGraphicsPipelineState(
+        &Desc, IID_PPV_ARGS(m_PipelineState.GetAddressOf())));
 }
 
 HRESULT LightPass::Bind_Inputs(RenderManager& Manager, ID3D12GraphicsCommandList* CommandList) {
@@ -117,9 +121,14 @@ HRESULT LightPass::Bind_Inputs(RenderManager& Manager, ID3D12GraphicsCommandList
     const auto& Size = Output->Get_RenderTargetDesc();
     const auto& DepthSize = Depth->Get_DepthTargetDesc();
 
-    if (DepthSize.DepthTargetWidth != Size.RenderTargetWidth ||
-        DepthSize.DepthTargetHeight != Size.RenderTargetHeight)
+    if (DepthSize.DepthTargetWidth  != Size.RenderTargetWidth ||
+        DepthSize.DepthTargetHeight != Size.RenderTargetHeight) {
+        (void)EngineLogger::Error(LogChannels::Graphics,
+            "LightPass::Bind_Inputs: SceneDepth={}x{}, SceneColor={}x{}",
+            DepthSize.DepthTargetWidth, DepthSize.DepthTargetHeight,
+            Size.RenderTargetWidth, Size.RenderTargetHeight);
         return E_INVALIDARG;
+        }
 
     constexpr std::array IDs{
         RenderTargetID::Albedo,

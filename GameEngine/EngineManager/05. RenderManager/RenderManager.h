@@ -1,7 +1,6 @@
 ﻿#pragma once
 #include <array>
 #include <span>
-
 #include "Engine_Default.h"
 #include "Engine_Interface.h"
 
@@ -14,12 +13,12 @@
 
 #include "RenderTargetResource.h"
 #include "DepthTargetResource.h"
+#include "GraphicsTypes.h"
 
 #include "UploadBuffer.h"
 
 ENGINE_START
-    enum class TargetSizePolicy : uint8_t { Relative, Fixed };
-
+enum class TargetSizePolicy : uint8_t { Relative, Fixed };
 enum class RenderTargetID   : uint8_t { Albedo, Normal, Material, SceneColor, Bloom, Count };
 enum class DepthTargetID    : uint8_t { SceneDepth, ShadowDepth, Count };
 
@@ -46,7 +45,6 @@ class ShaderResource;
 class MeshResource;
 
 inline constexpr uint32_t MaxGeometryDrawCount = 256;
-
 struct GeometryDrawItem {
     const MeshResource* Mesh = nullptr;
     TransformConstants Transform{};
@@ -161,6 +159,13 @@ public:
     void Set_DebugDepthRange(float NearZ, float FarZ) {
         m_DebugViewPass.Set_DepthRange(NearZ, FarZ);
     }
+
+public:
+    void Request_GraphicsQuality(GraphicsQuality quality) {
+        if (static_cast<std::size_t>(quality) < GraphicsPresetLookUp.size()) m_RequestedQuality = quality;
+    }
+
+    GraphicsQuality Get_RequestedGraphicsQuality() const { return m_RequestedQuality; }
     
 private:
     HRESULT Initialize_DefaultTargets();
@@ -204,7 +209,10 @@ private:
     
     std::array<RenderTargetEntry, static_cast<size_t>(RenderTargetID::Count)> m_RenderTargetList{};
     std::array<DepthTargetEntry, static_cast<size_t>(DepthTargetID::Count)>   m_DepthTargetList{};
-    
+
+    GraphicsQuality m_AppliedQuality   = GraphicsQuality::High;
+    GraphicsQuality m_RequestedQuality = GraphicsQuality::High;
+
 private:
     GeometryPass m_GeometryPass;
     DebugView m_DebugViewPass;

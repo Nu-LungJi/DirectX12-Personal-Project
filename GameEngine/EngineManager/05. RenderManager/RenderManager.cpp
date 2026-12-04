@@ -1,5 +1,8 @@
 ﻿#include "RenderManager.h"
 
+#include "EngineLogger.h"
+#include "EngineDebugger.h"
+
 #include "MeshResource.h"
 #include "ShaderManager.h"
 #include "ToneMappingPass.h"
@@ -85,16 +88,25 @@ HRESULT GeometryPass::Create_RootSignature(ID3D12Device* Device) {
     ComPtr<ID3DBlob> Blob;
     ComPtr<ID3DBlob> Errors;
 
-    HRESULT Result = D3D12SerializeRootSignature(&Desc, D3D_ROOT_SIGNATURE_VERSION_1, 
+    const HRESULT Result = D3D12SerializeRootSignature(&Desc, D3D_ROOT_SIGNATURE_VERSION_1,
         Blob.GetAddressOf(), Errors.GetAddressOf());
 
     if (FAILED(Result)) {
-        if (Errors) OutputDebugStringA(static_cast<const char*>(Errors->GetBufferPointer()));
+        std::string_view Detail;
+        if (Errors && Errors->GetBufferSize() > 0) {
+            Detail = { static_cast<const char*>(Errors->GetBufferPointer()), Errors->GetBufferSize() };
+            if (!Detail.empty() && Detail.back() == '\0') Detail.remove_suffix(1);
+        }
+
+        (void)EngineLogger::Error(LogChannels::Graphics,
+            "GeometryPass: D3D12SerializeRootSignature failed (0x{:08X}) | {}", static_cast<uint32_t>(Result),
+            Detail.empty() ? std::string_view{"No serializer diagnostic"} : Detail);
         return Result;
     }
 
-    return Device->CreateRootSignature(0, Blob->GetBufferPointer(),
-        Blob->GetBufferSize(), IID_PPV_ARGS(m_RootSignature.GetAddressOf()));
+    return DX_CHECK(Device->CreateRootSignature(
+        0, Blob->GetBufferPointer(), Blob->GetBufferSize(),
+        IID_PPV_ARGS(m_RootSignature.GetAddressOf())));
 }
 
 HRESULT GeometryPass::Create_PipelineState(RenderManager& Manager) {
@@ -148,9 +160,8 @@ HRESULT GeometryPass::Create_PipelineState(RenderManager& Manager) {
 
     // 현재 DepthTargetResource의 DSV 포맷.
     Desc.DSVFormat = DXGI_FORMAT_D32_FLOAT;
-
-    return Manager.m_pGraphicDevice->Get_Device()->CreateGraphicsPipelineState(&Desc,
-            IID_PPV_ARGS(m_PipelineState.GetAddressOf()));
+    return DX_CHECK(Manager.m_pGraphicDevice->Get_Device()->CreateGraphicsPipelineState(
+        &Desc, IID_PPV_ARGS(m_PipelineState.GetAddressOf())));
 }
 
 HRESULT GeometryPass::Initialize_TransformBuffer(const GraphicDevice& Device) {
