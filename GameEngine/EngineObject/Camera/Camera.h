@@ -11,6 +11,11 @@ public:
     HRESULT Set_Pose(const DirectX::XMFLOAT3& Position, float Yaw, float Pitch);
 
     HRESULT Set_Perspective(float FovY, float AspectRatio, float NearZ, float FarZ);
+    
+public:
+    const DirectX::XMFLOAT4X4& Get_View() const noexcept { return m_View; }
+
+    const DirectX::XMFLOAT4X4& Get_Projection() const noexcept { return m_Projection; }
 
     const DirectX::XMFLOAT4X4& Get_ViewProjection() const noexcept { return m_ViewProjection; }
     
