@@ -59,4 +59,9 @@ namespace Interface {
 	public:
 		virtual ~EngineObject() = default;
 	};
+	
+	class ENGINE_DLL EngineComponent abstract : public EngineSystem {
+	public:
+		virtual ~EngineComponent() = default;
+	};
 }
