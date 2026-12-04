@@ -1,4 +1,7 @@
 ﻿#include "GameInstance.h"
+
+#include "EngineCPUProfiler.h"
+#include "EngineCPUProfileScope.h"
 #include "GraphicDevice.h"
 #include "TimeManager.h"
 #include "SoundManager.h"
@@ -9,7 +12,7 @@ ENGINE_USE
 GameInstance::~GameInstance()
 {
     
-    ShutDown();
+    (void)ShutDown();
 }
 
 HRESULT GameInstance::Initialize(const GraphicDeviceDesc& GraphicDesc) {
@@ -32,10 +35,13 @@ HRESULT GameInstance::Initialize(const GraphicDeviceDesc& GraphicDesc) {
     L"C:/Users/Yun/Desktop/DirectX12-Personal-Project/GameEngine/EngineShader/Geometry.hlsl");
     if (FAILED(Result)) return Result;
     
+    Result = m_pEngineGUI.Initialize(m_pGraphicDevice);
+    if (FAILED(Result)) return Result;
+    
+    Result = EngineCPUProfiler::GetInstance().Initialize();
+    if (FAILED(Result)) return Result;
+    
     m_pRenderManager.Set_DebugView(DebugViewMode::Albedo);
-    
-    
-
     
     m_pTimeManager.Reset();
     
@@ -78,8 +84,10 @@ HRESULT GameInstance::Render() noexcept {
     
     m_pRenderManager.Clear_DrawList();
 
-    Result = Submit_TestMeshes();
-    if (FAILED(Result)) return Result;
+    {
+        CPU_PROFILE_SCOPE("Update_LightingConstants");
+        DX_TRY(Submit_TestMeshes());
+    }
     
     auto* CommandList = m_pGraphicDevice.Get_CommandList();
     const auto View = m_pGraphicDevice.Get_CurrentView();
@@ -92,20 +100,44 @@ HRESULT GameInstance::Render() noexcept {
 
     CommandList->ClearRenderTargetView(View.RTV, ClearColor, 0, nullptr);
 
-    Update_LightingConstants();
+    {
+        CPU_PROFILE_SCOPE("Update_LightingConstants");
+        Update_LightingConstants();
+    }
     
-    Result = m_pRenderManager.Render();
-    if (FAILED(Result)) return Result;
+    DX_TRY(Initialize_TestMesh());
+    
+    // Debug GUI Render
+    m_pEngineGUI.Begin_Frame();
+    m_pEngineGUI.Draw_DebugWindow();
+    
+    {
+        CPU_PROFILE_SCOPE("TestMeshEditor");
+        Update_TestMeshEditor();
+    }
+    
+    m_pRenderManager.Clear_DrawList();
+    
+    {
+        CPU_PROFILE_SCOPE("m_pRenderManager::Render");
+        DX_TRY(m_pRenderManager.Render());
+    }
+    
+    m_pEngineGUI.Render();
     
     return m_pGraphicDevice.End_Frame();
 }
 
 HRESULT  GameInstance::ShutDown() {
     if (!m_pGraphicDevice.Get_Device()) return S_OK;
-    m_pGraphicDevice.Discard_FrameForShutdown();
+    bool CanReleaseResources = false;
     
-    HRESULT Result = m_pGraphicDevice.Wait_ForGPU();
-    if (FAILED(Result)) return Result;
+    const HRESULT Result = m_pGraphicDevice.Prepare_Shutdown(CanReleaseResources);
+    if (!CanReleaseResources) return Result;
+
+    m_pEngineGUI.Shutdown();
+    Shutdown_TestMesh();
+    m_bResizePending = false;
     
     Shutdown_TestMesh();
     
@@ -115,7 +147,8 @@ HRESULT  GameInstance::ShutDown() {
     m_pSoundManager  .Shutdown();
     m_pGameController.Shutdown();
     m_pRenderManager .ShutDown();
-    Result = m_pGraphicDevice.Shutdown();
+    m_pGraphicDevice.Reset_Initialization();
+
     
     return Result;
 }
@@ -156,16 +189,12 @@ HRESULT GameInstance::Initialize_TestMesh()
 
     auto Mesh = std::make_unique<MeshResource>();
 
-    const HRESULT Result = Mesh->Initialize(
-        m_pGraphicDevice.Get_Device(),
-        CommandList,
+    DX_TRY(Mesh->Initialize(m_pGraphicDevice.Get_Device(), CommandList,
         Vertices, static_cast<uint32_t>(_countof(Vertices)),
-        Indices, static_cast<uint32_t>(_countof(Indices)));
-
-    if (FAILED(Result))
-        return Result;
-
+        Indices, static_cast<uint32_t>(_countof(Indices))));
+    
     m_TestMesh = std::move(Mesh);
+    Initialize_TestTransforms();
     
     return S_OK;
 }
@@ -184,31 +213,34 @@ HRESULT GameInstance::Update_CameraProjection() {
     return m_Camera.Set_Perspective(DirectX::XM_PIDIV4, AspectRatio, 0.1f, 1000.f);
 }
 
+void GameInstance::Initialize_TestTransforms() {
+    // Guizmo Transform
+    constexpr float Offsets[] = {-0.6f, 0.6f};
+
+    for (size_t Index = 0; Index < m_TestWorlds.size(); ++Index) {
+        XMStoreFloat4x4(&m_TestWorlds[Index], XMMatrixScaling(0.7f, 0.7f, 0.7f) *
+            XMMatrixTranslation(Offsets[Index], 0.f, 0.f));
+    }
+}
+
+void GameInstance::Update_TestMeshEditor() {
+    // Guizmo Transform
+    
+    m_pEngineGUI.Draw_Gizmo(m_Camera.Get_View(), m_Camera.Get_Projection(),m_TestWorlds[0]);
+}
+
 HRESULT GameInstance::Submit_TestMeshes() {
-    if (!m_TestMesh)
-        return E_UNEXPECTED;
+    if (!m_TestMesh) return E_UNEXPECTED;
 
-    for (const float OffsetX : {-0.6f, 0.6f}) {
-        const auto World =
-            DirectX::XMMatrixScaling(0.7f, 0.7f, 0.7f) *
-            DirectX::XMMatrixTranslation(OffsetX, 0.f, 0.f);
-
+    for (const auto& World : m_TestWorlds) {
         TransformConstants Transform{};
+        Transform.World = World;
+        Transform.ViewProjection = m_Camera.Get_ViewProjection();
 
-        DirectX::XMStoreFloat4x4(&Transform.World, World);
-
-        Transform.ViewProjection =
-            m_Camera.Get_ViewProjection();
-
-        DirectX::XMStoreFloat4x4(
-            &Transform.WorldInverseTranspose,
-            DirectX::XMMatrixTranspose(
-                DirectX::XMMatrixInverse(nullptr, World)));
-
-        const HRESULT Result = m_pRenderManager.Submit_Mesh(*m_TestMesh, Transform);
-
-        if (FAILED(Result))
-            return Result;
+        XMStoreFloat4x4(&Transform.WorldInverseTranspose, 
+            XMMatrixTranspose(XMMatrixInverse(nullptr, XMLoadFloat4x4(&World))));
+        
+        DX_TRY(m_pRenderManager.Submit_Mesh(*m_TestMesh, Transform));
     }
 
     return S_OK;

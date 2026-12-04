@@ -1,4 +1,6 @@
 ﻿#include "GameController.h"
+
+#include "EngineLogger.h"
 #include "GameInstance.h"
 
 #pragma comment(lib, "gameinput.lib")
@@ -34,11 +36,13 @@ HRESULT GameController::Initialize() {
         stream.kind = kinds[i];
 
         hr = m_input->CreateAggregateDevice(stream.kind, &stream.id);
-
         if (FAILED(hr)) {
-            const auto location = std::format(L"GameController::Initialize -> CreateAggregateDevice [{}]", deviceNames[i]);
+            (void)EngineLogger::Error(LogChannels::Engine,
+                std::format(L"GameInput CreateAggregateDevice failed | device={} | hr=0x{:08X}",
+                    deviceNames[i], static_cast<uint32_t>(hr)));
+
             Shutdown();
-            return EngineUtility::ErrorMassage(hr, location);
+            return hr;
         }
 
         stream.aggregateCreated = true;

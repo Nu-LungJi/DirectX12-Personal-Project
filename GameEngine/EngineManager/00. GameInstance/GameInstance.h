@@ -1,7 +1,4 @@
 ﻿#pragma once
-#include "EngineCommonHeader/Engine_Default.h"
-#include "EngineCommonHeader/Engine_Interface.h"
-
 #include "GraphicDevice.h"
 #include "TimeManager.h"
 #include "GameController.h"
@@ -11,9 +8,11 @@
 #include "LightManager.h"
 #include "EngineUtility.h"
 #include "Camera.h"
+#include "EngineGUI.h"
+#include "MeshResource.h"
 
 ENGINE_START
-class ENGINE_DLL GameInstance final : public Interface::Uncopyable {
+	class ENGINE_DLL GameInstance final : public Interface::Uncopyable {
 private:
     GameInstance()  = default;
     ~GameInstance() override;
@@ -79,6 +78,15 @@ public:
 public:
 	void Dump_DebugMessages() const { m_pGraphicDevice.Dump_DebugMessages(); }
 	
+public:
+	LRESULT Handle_GUIMessage(HWND Window, UINT Message, WPARAM WParam, LPARAM LParam) {
+		return m_pEngineGUI.Handle_Message(Window, Message, WParam, LParam);
+	}
+	
+private:
+	void Initialize_TestTransforms();
+	void Update_TestMeshEditor();
+	
 private:
 	HRESULT Submit_TestMeshes();
 	
@@ -95,6 +103,9 @@ private:
 	
     EngineUtility	m_pEngineUtility;
 	
+	EngineGUI		m_pEngineGUI;
+	EngineCPUProfilerGUI m_pEngineCPUProfiler;
+	
 private:
     std::atomic<bool> m_pTimeResetRequested{false};
 	
@@ -105,5 +116,6 @@ private:
 private:
 	std::unique_ptr<MeshResource> m_TestMesh;
 	Camera m_Camera;
+	std::array<DirectX::XMFLOAT4X4, 2> m_TestWorlds{};
 };
 ENGINE_END
