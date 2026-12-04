@@ -15,7 +15,7 @@
 ENGINE_START
 class ENGINE_DLL GameInstance final : public Interface::Uncopyable {
 private:
-    GameInstance()  = default;
+    GameInstance();
     ~GameInstance() override;
 	
 public:
