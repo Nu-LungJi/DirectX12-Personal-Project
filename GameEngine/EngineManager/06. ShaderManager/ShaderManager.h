@@ -25,11 +25,11 @@ public:
     void    Update();
 
     [[nodiscard("Warning : Check Shader Compiled Completely.")]]
-    HRESULT Compile_Shader(ShaderResource& Res) const;
+    HRESULT ShaderCompile(ShaderResource& Res);
     
 #ifdef _DEBUG
 public:
-    void  Monitor_ShaderChanges(ShaderResource* Res);
+    void  Monitor_ShaderChanges(const ShaderResource& Res);
 #endif
     
 private:
@@ -45,9 +45,6 @@ private:
     };
     std::vector<WatchedShader> m_MonitoredShader;
     std::chrono::steady_clock::time_point m_lastShaderCheck{};
-    
-    // Check HLSL file changed. (Default Value : 3 sec)
-    static constexpr std::chrono::milliseconds m_CheckInterval = std::chrono::milliseconds(3000);
 #endif
 };
 

@@ -275,11 +275,13 @@ struct InputSnapshot final {
 	}
 };
 
-class ENGINE_DLL GameController final : public Interface::Uncopyable {
+class GameInstance;
+
+class ENGINE_DLL GameController : public Interface::Uncopyable {
 	friend class GameInstance;
 private:
 	explicit GameController() = default;
-	~GameController() override;
+	~GameController() = default;
 	
 	// Call before starting update/read tasks or after all tasks have stopped.
 	[[nodiscard("Warning : Check GameController Initialize Result.")]]
@@ -287,12 +289,12 @@ private:
 
 public:
 	void Shutdown();
-	void Set_InputFocused(bool focused) noexcept;
-	void Begin_Frame();
+	void SetInputFocused(bool focused) noexcept;
+	void BeginFrame();
 
 public:
-	[[nodiscard("Warning: InputSnapshot value is discarded. Store or use the value.")]]
-	InputSnapshot Get_Snapshot() const;
+	[[nodiscard]]
+	InputSnapshot GetSnapshot() const;
 
 private:
 	template<typename T>

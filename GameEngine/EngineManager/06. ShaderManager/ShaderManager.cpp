@@ -15,7 +15,7 @@ HRESULT ShaderManager::Initialize() {
     return m_pDXCUtils->CreateDefaultIncludeHandler(m_pDXCIncludeHandler.GetAddressOf());
 }
 
-HRESULT ShaderManager::Compile_Shader(ShaderResource& Res) const {
+HRESULT ShaderManager::ShaderCompile(ShaderResource& Res) {
     const ShaderDesc& Desc = Res.m_ShaderDesc;
     
     ComPtr<IDxcBlobEncoding> EncodingByteCode;
@@ -66,7 +66,7 @@ HRESULT ShaderManager::Compile_Shader(ShaderResource& Res) const {
 void ShaderManager::Update() {
 #ifdef _DEBUG
     const auto now = std::chrono::steady_clock::now();
-    if (now - m_lastShaderCheck < m_CheckInterval) return; // if Lower than 3s, it is not monitored.
+    if (now - m_lastShaderCheck < std::chrono::milliseconds(500)) return;
 
     m_lastShaderCheck = now;
     
@@ -77,22 +77,20 @@ void ShaderManager::Update() {
 
         watched.LastWriteTime = CurWriteTime;
 
-        const HRESULT Result = Compile_Shader(*watched.Shader);
+        const HRESULT Result = ShaderCompile(*watched.Shader);
         OutputDebugStringA(FAILED(Result) ? "Log : Shader Reload Failed.\n" : "Log : Shader Recompiled.\n");
     }
 #endif
 }
 
 #ifdef _DEBUG
-void  ShaderManager::Monitor_ShaderChanges(ShaderResource* Res) {
-    if (nullptr == Res) return;
-    
+void  ShaderManager::Monitor_ShaderChanges(const ShaderResource& Res) {
     for (const auto& Shader : m_MonitoredShader) 
-        if (Shader.Shader == Res) return ;
+        if (Shader.Shader == &Res) return ;
     
     std::error_code error;
-    const auto CurrentChangeTime = std::filesystem::last_write_time(Res->Get_ShaderDesc().m_sFilePath, error);
+    const auto CurrentChangeTime = std::filesystem::last_write_time(Res.Get_ShaderDesc().m_sFilePath, error);
 
-    m_MonitoredShader.emplace_back(WatchedShader{Res, error ? std::filesystem::file_time_type::min() : CurrentChangeTime });
+    m_MonitoredShader.push_back({&Res, error ? std::filesystem::file_time_type::min() : CurrentChangeTime });
 }
 #endif
