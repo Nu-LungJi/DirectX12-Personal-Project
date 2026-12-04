@@ -6,6 +6,7 @@
 #include "MeshResource.h"
 ENGINE_USE
 
+GameInstance::GameInstance() = default;
 GameInstance::~GameInstance()
 {
     
