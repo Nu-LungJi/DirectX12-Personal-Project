@@ -27,15 +27,15 @@
     <UseDebugLibraries>true</UseDebugLibraries>
     <PlatformToolset>v145</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
-    <EnableUnitySupport>true</EnableUnitySupport>
+ 	<EnableUnitySupport>false</EnableUnitySupport>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
     <PlatformToolset>v145</PlatformToolset>
-    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
-    <EnableUnitySupport>true</EnableUnitySupport>
+    <EnableUnitySupport>false</EnableUnitySupport>
   </PropertyGroup>
   <PropertyGroup Label="Configuration" Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">
     <PlatformToolset>v145</PlatformToolset>
@@ -79,7 +79,7 @@
       <PreprocessorDefinitions>_DEBUG;ENGINE_EXPORTS;NOMINMAX;IMGUI_API=__declspec(dllimport);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <MultiProcessorCompilation>false</MultiProcessorCompilation>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -97,7 +97,7 @@
       <PreprocessorDefinitions>NDEBUG;ENGINE_EXPORTS;NOMINMAX;IMGUI_API=__declspec(dllimport);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <MultiProcessorCompilation>false</MultiProcessorCompilation>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -109,6 +109,7 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">
     <ClCompile>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <PreprocessorDefinitions>_PROFILE;ENGINE_EXPORTS;NOMINMAX;IMGUI_API=__declspec(dllimport);%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       	<AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
@@ -118,6 +119,14 @@
   <ItemGroup>
     <ClInclude Include="EngineCommonHeader\Engine_Default.h" />
     <ClInclude Include="EngineCommonHeader\Engine_Interface.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineDebugger\EngineDebugger.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineDiagnostics\EngineDiagnostics.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineLogger\DebugLogSink.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineLogger\EngineLogger.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineLogger\FileLogSink.h" />
+    <ClInclude Include="EngineEditor\EngineDebugger\EngineLogger\LoggerService.h" />
+    <ClInclude Include="EngineEditor\EngineObjectPool\EngineObjectPool.h" />
+    <ClInclude Include="EngineEditor\EngineThreadPool\EngineThreadPool.h" />
     <ClInclude Include="EngineEditor\EngineUtility\EngineUtility.h" />
     <ClInclude Include="EngineManager\00. GameInstance\GameInstance.h" />
     <ClInclude Include="EngineManager\01. GraphicDevice\GraphicDevice.h" />
@@ -127,9 +136,26 @@
     <ClInclude Include="EngineManager\04. SoundManager\SoundManager.h" />
     <ClInclude Include="EngineManager\06. ShaderManager\ShaderManager.h" />
     <ClInclude Include="EngineManager\07. LightManager\LightManager.h" />
+    <ClInclude Include="EngineObject\Camera\Camera.h" />
+    <ClInclude Include="EngineResource\DepthStencilResource\DepthTargetResource.h" />
+    <ClInclude Include="EngineResource\GPUBuffer\UploadBuffer\UploadBuffer.h" />
+    <ClInclude Include="EngineResource\MeshResource\MeshResource.h" />
+    <ClInclude Include="EngineResource\RenderPass\DebugView\DebugView.h" />
+    <ClInclude Include="EngineResource\RenderPass\LightPass\LightPass.h" />
+    <ClInclude Include="EngineResource\RenderPass\ToneMappingPass\ToneMappingPass.h" />
+    <ClInclude Include="EngineResource\RenderTargetResource\RenderTargetResource.h" />
     <ClInclude Include="EngineResource\ShaderResource\ShaderResource.h" />
+    <ClInclude Include="EngineResource\SoundResource\SoundResource.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineDebugger\EngineDebugger.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineDiagnostics\EngineDiagnostics.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineLogger\DebugLogSink.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineLogger\EngineLogger.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineLogger\FileLogSink.cpp" />
+    <ClCompile Include="EngineEditor\EngineDebugger\EngineLogger\LoggerService.cpp" />
+    <ClCompile Include="EngineEditor\EngineObjectPool\EngineObjectPool.cpp" />
+    <ClCompile Include="EngineEditor\EngineThreadPool\EngineThreadPool.cpp" />
     <ClCompile Include="EngineEditor\EngineUtility\EngineUtility.cpp" />
     <ClCompile Include="EngineManager\00. GameInstance\GameInstance.cpp" />
     <ClCompile Include="EngineManager\01. GraphicDevice\GraphicDevice.cpp" />
@@ -139,13 +165,24 @@
     <ClCompile Include="EngineManager\04. SoundManager\SoundManager.cpp" />
     <ClCompile Include="EngineManager\06. ShaderManager\ShaderManager.cpp" />
     <ClCompile Include="EngineManager\07. LightManager\LightManager.cpp" />
+    <ClCompile Include="EngineObject\Camera\Camera.cpp" />
+    <ClCompile Include="EngineResource\DepthStencilResource\DepthTargetResource.cpp" />
+    <ClCompile Include="EngineResource\GPUBuffer\UploadBuffer\UploadBuffer.cpp" />
+    <ClCompile Include="EngineResource\MeshResource\MeshResource.cpp" />
+    <ClCompile Include="EngineResource\RenderPass\DebugView\DebugView.cpp" />
+    <ClCompile Include="EngineResource\RenderPass\LightPass\LightPass.cpp" />
+    <ClCompile Include="EngineResource\RenderPass\ToneMappingPass\ToneMappingPass.cpp" />
+    <ClCompile Include="EngineResource\RenderTargetResource\RenderTargetResource.cpp" />
     <ClCompile Include="EngineResource\ShaderResource\ShaderResource.cpp" />
-  </ItemGroup>
-  <ItemGroup>
-    <Folder Include="EngineShader\" />
+    <ClCompile Include="EngineResource\SoundResource\SoundResource.cpp" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="EngineCommonHeader\Engine_Struct.h" />
+    <Content Include="EngineEditor\EngineDebugger\EngineDiagnostics\EngineDiagnosticsLookUp.h" />
+    <Content Include="EngineEditor\EngineDebugger\EngineLogger\LogTypeLookUp.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="EngineShader\" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
