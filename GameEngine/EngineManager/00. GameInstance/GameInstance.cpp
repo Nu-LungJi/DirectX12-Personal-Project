@@ -147,8 +147,8 @@ HRESULT  GameInstance::ShutDown() {
     m_pSoundManager  .Shutdown();
     m_pGameController.Shutdown();
     m_pRenderManager .ShutDown();
-    
     m_pGraphicDevice.Reset_Initialization();
+
     
     return Result;
 }
