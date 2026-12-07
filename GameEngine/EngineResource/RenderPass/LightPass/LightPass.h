@@ -8,20 +8,30 @@ class GraphicDevice;
 class ShaderManager;
 class RenderManager;
 
+struct PointLightConstants {
+    DirectX::XMFLOAT4 PositionRange{};   // xyz = 월드 위치, w = 범위
+    DirectX::XMFLOAT4 ColorIntensity{};  // rgb = 색상, w = 세기
+};
+
 struct LightingConstants {
-    DirectX::XMFLOAT4X4 InverseViewProjection;
+    DirectX::XMFLOAT4X4 InverseViewProjection{};
+    DirectX::XMFLOAT4 CameraPosition{};
 
-    DirectX::XMFLOAT4 CameraPosition{0.f, 0.f, -2.f, 0.f};
+    // xyz = 빛이 진행하는 방향, w = 세기
+    DirectX::XMFLOAT4 LightDirectionIntensity{0.f, 0.f, 1.f, 0.f};
 
-    // xyz: 빛이 진행하는 방향, w: 세기.
-    DirectX::XMFLOAT4 LightDirectionIntensity{0.f, -1.f, 1.f, 3.f};
-
-    // rgb: 선형 색상, w: 간접광 근사 세기.
+    // rgb = 방향광 색상, w = 장면의 환경광 세기
     DirectX::XMFLOAT4 LightColorAmbient{1.f, 1.f, 1.f, 0.03f};
 
-    LightingConstants() { DirectX::XMStoreFloat4x4(&InverseViewProjection, DirectX::XMMatrixIdentity()); }
+    PointLightConstants Points[2]{};
 };
-static_assert(sizeof(LightingConstants) == 112);
+
+static_assert(sizeof(PointLightConstants) == 32);
+static_assert(sizeof(LightingConstants) == 176);
+
+inline constexpr UINT LightingConstantCount =
+    static_cast<UINT>(sizeof(LightingConstants) / sizeof(uint32_t));
+
 
 class ENGINE_DLL LightPass final : public Interface::EngineResource, public  Interface::Uncopyable {
 public:

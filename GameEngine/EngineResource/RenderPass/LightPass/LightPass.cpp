@@ -58,7 +58,7 @@ HRESULT LightPass::Create_RootSignature(ID3D12Device* Device) {
         Parameters[i].InitAsDescriptorTable(1, &Ranges[i], D3D12_SHADER_VISIBILITY_PIXEL);
     }
 
-    Parameters[4].InitAsConstants(28, 0, 0, D3D12_SHADER_VISIBILITY_PIXEL);
+    Parameters[4].InitAsConstants(LightingConstantCount, 0, 0, D3D12_SHADER_VISIBILITY_PIXEL);
 
     CD3DX12_ROOT_SIGNATURE_DESC Desc;
     Desc.Init(5, Parameters);
@@ -167,25 +167,17 @@ HRESULT LightPass::Render(RenderManager& Manager, const LightingConstants& Const
     constexpr std::array Outputs{RenderTargetID::SceneColor};
 
     // 깊이 타겟을 바인딩하지 않음.
-    HRESULT Result = Manager.Begin_Pass(
-        Outputs, DepthTargetID::Count);
-
-    if (FAILED(Result))
-        return Result;
+    HRESULT Result = Manager.Begin_Pass(Outputs, DepthTargetID::Count);
+    if (FAILED(Result)) return Result;
 
     CommandList->SetPipelineState(m_PipelineState.Get());
     CommandList->SetGraphicsRootSignature(m_RootSignature.Get());
 
     Result = Bind_Inputs(Manager, CommandList);
-    if (FAILED(Result))
-        return Result;
+    if (FAILED(Result)) return Result;
 
-    CommandList->SetGraphicsRoot32BitConstants(
-        4, 28, &Constants, 0);
-
-    CommandList->IASetPrimitiveTopology(
-        D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
+    CommandList->SetGraphicsRoot32BitConstants(4, LightingConstantCount, &Constants, 0);
+    CommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     CommandList->DrawInstanced(3, 1, 0, 0);
 
     return S_OK;

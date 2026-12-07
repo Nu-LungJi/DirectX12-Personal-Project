@@ -1,7 +1,9 @@
 ﻿#pragma once
 #include "Engine_Default.h"
 #include "Engine_Interface.h"
+#include "EngineComponent/GameObject/GameObject.h"
 #include "Profiler/EngineCPUProfilerGUI.h"
+#include "EngineEditor/EngineMaterialEditor/EngineMaterialEditor.h"
 
 struct ImPlotContext;
 namespace ax::NodeEditor { struct EditorContext; }
@@ -9,6 +11,7 @@ namespace ax::NodeEditor { struct EditorContext; }
 ENGINE_START
 class GraphicDevice;
 class RenderManager;
+
 class ENGINE_DLL EngineGUI final : public Interface::Uncopyable {
 public:
     HRESULT Initialize(GraphicDevice& Device);
@@ -23,9 +26,21 @@ public:
     
 public:
     void Draw_Gizmo(const DirectX::XMFLOAT4X4& View, const DirectX::XMFLOAT4X4& Projection, DirectX::XMFLOAT4X4& World);
+    void Draw_SelectedGizmo(Scene& ActiveScene,const DirectX::XMFLOAT4X4& View,const DirectX::XMFLOAT4X4& Projection);
     
 private:
     void Draw_GizmoControls();
+    
+public:
+    MaterialDrawParams Get_MaterialDrawParams() const noexcept { return m_MaterialEditor.Evaluate(); }
+    
+    
+    void Draw_Hierarchy(Scene& scene);
+    void Draw_Detail(Scene& scene);
+
+    void Clear_Selection() noexcept {
+        m_SelectedObjectID = InvalidObjectID;
+    }
     
 private:
     HRESULT Initialize_Context();
@@ -49,9 +64,16 @@ private:
     
 private:
     int m_iGizmoOperation = 0;
-    
 private:
     // EngineGUI class private members
     EngineCPUProfilerGUI m_CPUProfilerPanel;
+    EngineMaterialEditor m_MaterialEditor;
+    
+private:
+    void Draw_ObjectNode(const Scene& scene, const GameObject& object);
+    bool Draw_TransformEditor(Transform& target);
+    ObjectID m_SelectedObjectID = InvalidObjectID;
+    
+private:
 };
 ENGINE_END

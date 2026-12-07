@@ -9,6 +9,7 @@
 #include "EngineUtility.h"
 #include "Camera.h"
 #include "EngineGUI.h"
+#include "EngineModelLoader.h"
 #include "MeshResource.h"
 
 ENGINE_START
@@ -24,7 +25,7 @@ public:
     void	LateUpdate();
 	
 	[[nodiscard("Warning : Check Render Initialize Result.")]]
-    HRESULT Render() noexcept;
+	HRESULT Render(Scene& ActiveScene) noexcept;
 	
 	[[nodiscard("Warning : Check ShutDown Initialize Result.")]]
 	HRESULT ShutDown();
@@ -70,8 +71,9 @@ public:
     	m_bResizePending = true;
     }
 	
-	HRESULT Initialize_TestMesh();
 	void Shutdown_TestMesh();
+	const ModelResource& Get_HelmetModel() const noexcept { return m_Model; }
+	
 	
 	HRESULT Update_CameraProjection();
 	
@@ -84,13 +86,11 @@ public:
 	}
 	
 private:
-	void Initialize_TestTransforms();
-	void Update_TestMeshEditor();
+	void Update_LightingConstants(const Scene& ActiveScene);
 	
 private:
-	HRESULT Submit_TestMeshes();
-	
-	void Update_LightingConstants();
+	HRESULT Ensure_HelmetModelLoaded();
+	HRESULT Submit_SceneMeshes(const Scene& ActiveScene);
 	
 private:
     GraphicDevice	m_pGraphicDevice;
@@ -114,8 +114,8 @@ private:
 	bool	 m_bResizePending = false;
 
 private:
-	std::unique_ptr<MeshResource> m_TestMesh;
 	Camera m_Camera;
-	std::array<DirectX::XMFLOAT4X4, 2> m_TestWorlds{};
+	ModelResource m_Model;
+	bool m_bModelLoaded = false;
 };
 ENGINE_END

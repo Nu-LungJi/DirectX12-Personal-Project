@@ -151,6 +151,8 @@
     <ClInclude Include="EngineCommonHeader\Engine_Default.h" />
     <ClInclude Include="EngineCommonHeader\Engine_Interface.h" />
     <ClInclude Include="EngineComponent\GameObject\GameObject.h" />
+    <ClInclude Include="EngineComponent\LightComponent\LightComponent.h" />
+    <ClInclude Include="EngineComponent\MeshRenderer\MeshRenderer.h" />
     <ClInclude Include="EngineComponent\Scene\Scene.h" />
     <ClInclude Include="EngineComponent\Transform\Transform.h" />
     <ClInclude Include="EngineEditor\EngineDebugger\EngineDebugger\EngineDebugger.h" />
@@ -214,6 +216,8 @@
     <ClCompile Include="..\Extension\PlotEditor\implot_demo.cpp" />
     <ClCompile Include="..\Extension\PlotEditor\implot_items.cpp" />
     <ClCompile Include="EngineComponent\GameObject\GameObject.cpp" />
+    <ClCompile Include="EngineComponent\LightComponent\LightComponent.cpp" />
+    <ClCompile Include="EngineComponent\MeshRenderer\MeshRenderer.cpp" />
     <ClCompile Include="EngineComponent\Scene\Scene.cpp" />
     <ClCompile Include="EngineComponent\Transform\Transform.cpp" />
     <ClCompile Include="EngineEditor\EngineDebugger\EngineDebugger\EngineDebugger.cpp" />

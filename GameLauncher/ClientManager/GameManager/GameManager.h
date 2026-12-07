@@ -2,6 +2,7 @@
 #include "Engine_Default.h"
 #include "Engine_Interface.h"
 #include "GameInstance.h"
+#include "ClientScene/MainScene/MainScene.h"
 
 class GameManager final : public Interface::Uncopyable {
 private:
@@ -9,17 +10,19 @@ private:
     ~GameManager();
     
 public:
-    HRESULT Initialize(const ENGINE::GraphicDeviceDesc& GraphicDesc) const noexcept;
-    void Update() const noexcept;
-    void LateUpdate() const noexcept;
-    HRESULT Render() const noexcept;
+    HRESULT Initialize(const ENGINE::GraphicDeviceDesc& GraphicDesc);
+    void Update();
+    void LateUpdate();
+    HRESULT Render() noexcept;
     
-    HRESULT ShutDown() const noexcept;
+    HRESULT ShutDown() noexcept;
     
     [[nodiscard("Warning : Store Instance after Create.")]]
     static GameManager& Create();
     
 private:
     ENGINE::GameInstance& m_pGameInstance;
+    
+    MainScene m_MainScene;
 };
 

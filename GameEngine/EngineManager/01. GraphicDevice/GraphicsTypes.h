@@ -22,4 +22,10 @@ inline constexpr std::array GraphicsPresetLookUp {
 };
 static_assert(GraphicsPresetLookUp.size() == static_cast<std::size_t>(GraphicsQuality::Count));
 
+struct MaterialDrawParams {
+    DirectX::XMFLOAT2 UVScale{1.f, 1.f};
+    uint32_t UseBaseColorTexture = 0;
+};
+static_assert(sizeof(MaterialDrawParams) == 3 * sizeof(uint32_t));
+
 ENGINE_END

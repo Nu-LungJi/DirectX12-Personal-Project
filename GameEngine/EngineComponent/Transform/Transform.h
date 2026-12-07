@@ -31,6 +31,10 @@ public:
         XMStoreFloat4(&m_Rotation, XMQuaternionRotationRollPitchYaw(Rot.x, Rot.y, Rot.z));
     }
     
+    void Set_RotationRadian(const DirectX::XMFLOAT3& Rot) noexcept {
+        XMStoreFloat4(&m_Rotation, XMQuaternionRotationRollPitchYaw(Rot.x, Rot.y, Rot.z));
+    }
+    
     void Set_RotationRadian(const float& Roll, const float& Pitch, const float& Yaw) noexcept {
         XMStoreFloat4(&m_Rotation, XMQuaternionRotationRollPitchYaw(Pitch, Roll, Yaw));
     }

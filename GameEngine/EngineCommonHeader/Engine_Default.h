@@ -34,6 +34,7 @@
 #include <span>
 #include <numeric>
 #include <functional>
+#include <limits.h>
 
 using Microsoft::WRL::ComPtr;
 using namespace DirectX;

@@ -5,6 +5,23 @@
     row_major float4x4 WorldInverseTranspose;
 };
 
+cbuffer MaterialParams : register(b1) {
+    float4 BaseColorFactor;
+
+    float2 UVScale;
+    uint   UseBaseColorTexture;
+    float  Metallic;
+
+    float  Roughness;
+    float  AO;
+    uint  UseMetallicRoughnessTexture;
+    float MaterialPadding;
+};
+
+Texture2D<float4> BaseColorTexture : register(t0);
+Texture2D<float4> MetallicRoughnessTexture : register(t1);
+SamplerState BaseColorSampler : register(s0);
+
 struct VSInput
 {
     float3 Position : POSITION;
@@ -16,6 +33,7 @@ struct VSOutput
 {
     float4 Position    : SV_Position;
     float3 WorldNormal : NORMAL;
+    float2 TexCoord    : TEXCOORD0;
 };
 
 struct PSOutput
@@ -29,30 +47,36 @@ VSOutput VSMain(VSInput Input)
 {
     VSOutput Output;
 
-    const float4 WorldPosition =
-        mul(float4(Input.Position, 1.f), World);
+    const float4 WorldPosition = mul(float4(Input.Position, 1.f), World);
 
-    Output.Position = mul(WorldPosition, ViewProjection);
-
-    Output.WorldNormal = mul(
-        Input.Normal,
-        (float3x3)WorldInverseTranspose);
+    Output.Position     = mul(WorldPosition, ViewProjection);
+    Output.WorldNormal  = mul(Input.Normal, (float3x3)WorldInverseTranspose);
+    Output.TexCoord     = Input.TexCoord;
 
     return Output;
 }
-
 PSOutput PSMain(VSOutput Input)
 {
     PSOutput Output;
 
-    // 선형 공간의 고정 기본 색상.
-    Output.Albedo = float4(0.7f, 0.7f, 0.7f, 1.f);
+    const float2 UV = Input.TexCoord * UVScale;
 
-    // 월드 공간 노멀을 -1~1 그대로 저장.
-    Output.Normal = float4(normalize(Input.WorldNormal), 0.f);
+    float4 Albedo = BaseColorFactor;
+    if (UseBaseColorTexture != 0)
+        Albedo *= BaseColorTexture.Sample(BaseColorSampler, UV);
 
-    // R: Metallic, G: Roughness, B: AO, A: 예약.
-    Output.Material = float4(0.f, 0.5f, 1.f, 0.f);
+    float M = Metallic;
+    float R = Roughness;
 
+    if (UseMetallicRoughnessTexture != 0)
+    {
+        const float4 MR = MetallicRoughnessTexture.Sample(BaseColorSampler, UV);
+        M *= MR.b;
+        R *= MR.g;
+    }
+
+    Output.Albedo   = Albedo;
+    Output.Normal   = float4(normalize(Input.WorldNormal), 0.f);
+    Output.Material = float4(saturate(M), saturate(R), AO, 0.f);
     return Output;
 }

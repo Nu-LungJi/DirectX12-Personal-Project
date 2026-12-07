@@ -43,11 +43,31 @@ class GameInstance;
 class ShaderResource;
 class MeshResource;
 
+
 inline constexpr uint32_t MaxGeometryDrawCount = 256;
+
+struct MaterialConstants {
+    DirectX::XMFLOAT4 BaseColorFactor{1.f, 1.f, 1.f, 1.f};
+
+    DirectX::XMFLOAT2 UVScale{1.f, 1.f};
+    uint32_t UseBaseColorTexture = 0;
+    float Metallic = 0.f;
+
+    float Roughness = 0.5f;
+    float AO = 1.f;
+    uint32_t UseMetallicRoughnessTexture = 0;
+    float Padding = 0.f;
+};
+
+static_assert(sizeof(MaterialConstants) == 48);
 
 struct GeometryDrawItem {
     const MeshResource* Mesh = nullptr;
-    TransformConstants Transform{};
+    TransformConstants  Transform{};
+    MaterialConstants   Material{};
+    
+    D3D12_GPU_DESCRIPTOR_HANDLE BaseColorSRV{};
+    D3D12_GPU_DESCRIPTOR_HANDLE MetallicRoughnessSRV{};
 };
 
 class GeometryPass final {
@@ -78,13 +98,12 @@ private:
     
     HRESULT Validate_Mesh(const MeshResource& Mesh) const;
     
-    void Bind_Mesh(
-        ID3D12GraphicsCommandList* CommandList,
-        const MeshResource& Mesh) const;
+    void Bind_Mesh(ID3D12GraphicsCommandList* CommandList, const MeshResource& Mesh) const;
 
-    void Draw_Mesh(
-        ID3D12GraphicsCommandList* CommandList,
-        const MeshResource& Mesh) const;
+    void Draw_Mesh(ID3D12GraphicsCommandList* CommandList, const MeshResource& Mesh) const;
+
+private:
+    HRESULT Initialize_CheckerTexture(GraphicDevice& Device);
     
 private:
     inline static constexpr std::array ColorTargets{
@@ -100,6 +119,11 @@ private:
 
     ComPtr<ID3D12RootSignature> m_RootSignature;
     ComPtr<ID3D12PipelineState> m_PipelineState;
+    
+private:
+    ComPtr<ID3D12Resource> m_CheckerTexture;
+    DescriptorAllocation m_CheckerSRV{};
+    DescriptorAllocator* m_CheckerAllocator = nullptr;
 }; 
 
 class ENGINE_DLL RenderManager final : public Interface::Uncopyable {
@@ -134,7 +158,9 @@ public:
     RenderTargetResource*   Get_RenderTarget(const RenderTargetID ID) const;
     DepthTargetResource*    Get_DepthTarget(const DepthTargetID ID)  const;
 
-    HRESULT Submit_Mesh(const MeshResource& Mesh, const TransformConstants& Transform);
+    HRESULT Submit_Mesh(const MeshResource& Mesh, const TransformConstants& Transform, 
+        const MaterialConstants& Material = {}, D3D12_GPU_DESCRIPTOR_HANDLE BaseColorSRV = {},
+         D3D12_GPU_DESCRIPTOR_HANDLE MetallicRoughnessSRV = {});
 
     void Clear_DrawList() noexcept { m_DrawCount = 0; }
     

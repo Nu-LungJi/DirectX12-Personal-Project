@@ -7,6 +7,9 @@
 #include "SoundManager.h"
 #include "GameController.h"
 #include "MeshResource.h"
+
+#include "EngineComponent/Scene/Scene.h"
+#include "EngineComponent/MeshRenderer/MeshRenderer.h"
 ENGINE_USE
 
 GameInstance::~GameInstance()
@@ -19,29 +22,19 @@ HRESULT GameInstance::Initialize(const GraphicDeviceDesc& GraphicDesc) {
     HRESULT Result = m_pGraphicDevice.Initialize(GraphicDesc);
     if (FAILED(Result)) return Result;
     
-    Result = Update_CameraProjection();
-    if (FAILED(Result)) return Result;
     
-    Result = m_pGameController.Initialize();
-    if (FAILED(Result)) return Result;
-        
-    Result = m_pShaderManager.Initialize();
-    if (FAILED(Result)) return Result;
+    DX_TRY(Update_CameraProjection());
     
-    Result = m_pSoundManager.Initialize();
-    if (FAILED(Result)) return Result;
+    DX_TRY(m_pGameController.Initialize());
+    DX_TRY(m_pShaderManager .Initialize());
+    DX_TRY(m_pSoundManager  .Initialize());
+    DX_TRY(m_pRenderManager .Initialize(m_pGraphicDevice, m_pShaderManager, 
+        L"C:/Users/Yun/Desktop/DirectX12-Personal-Project/GameEngine/EngineShader/Geometry.hlsl"));
+    DX_TRY(m_pEngineGUI     .Initialize(m_pGraphicDevice));
+    DX_TRY(EngineCPUProfiler::GetInstance().Initialize());
     
-    Result = m_pRenderManager.Initialize(m_pGraphicDevice, m_pShaderManager, 
-    L"C:/Users/Yun/Desktop/DirectX12-Personal-Project/GameEngine/EngineShader/Geometry.hlsl");
-    if (FAILED(Result)) return Result;
-    
-    Result = m_pEngineGUI.Initialize(m_pGraphicDevice);
-    if (FAILED(Result)) return Result;
-    
-    Result = EngineCPUProfiler::GetInstance().Initialize();
-    if (FAILED(Result)) return Result;
-    
-    m_pRenderManager.Set_DebugView(DebugViewMode::Albedo);
+    //m_pRenderManager.Set_DebugView(DebugViewMode::Albedo);
+    m_pRenderManager.Set_DebugViewEnabled(false);
     
     m_pTimeManager.Reset();
     
@@ -61,7 +54,7 @@ void GameInstance::LateUpdate() {
     
 }
 
-HRESULT GameInstance::Render() noexcept {
+HRESULT GameInstance::Render(Scene& ActiveScene) noexcept {
     const bool WindowResizePending = m_bResizePending;
 
     if (WindowResizePending) {
@@ -84,6 +77,7 @@ HRESULT GameInstance::Render() noexcept {
     HRESULT Result = m_pGraphicDevice.Begin_Frame();
     if (Result != S_OK) return Result;
     
+    
     auto* CommandList = m_pGraphicDevice.Get_CommandList();
     const auto View = m_pGraphicDevice.Get_CurrentView();
 
@@ -95,30 +89,29 @@ HRESULT GameInstance::Render() noexcept {
 
     CommandList->ClearRenderTargetView(View.RTV, ClearColor, 0, nullptr);
 
-    {
-        CPU_PROFILE_SCOPE("Update_LightingConstants");
-        Update_LightingConstants();
-    }
-    
-    DX_TRY(Initialize_TestMesh());
+    DX_TRY(Ensure_HelmetModelLoaded());
     m_pRenderManager.Clear_DrawList();
     
-    // Debug GUI Render
     m_pEngineGUI.Begin_Frame();
     m_pEngineGUI.Draw_DebugWindow(m_pRenderManager);
+    m_pEngineGUI.Draw_Hierarchy(ActiveScene);
+    m_pEngineGUI.Draw_Detail(ActiveScene);
+    m_pEngineGUI.Draw_SelectedGizmo(ActiveScene, m_Camera.Get_View(), m_Camera.Get_Projection());
     
     {
-        CPU_PROFILE_SCOPE("TestMeshEditor");
-        Update_TestMeshEditor();
+        CPU_PROFILE_SCOPE("Update_LightingConstants");
+        Update_LightingConstants(ActiveScene);
     }
     
-    DX_TRY(Submit_TestMeshes());
+    DX_TRY(Submit_SceneMeshes(ActiveScene));
     
     {
         CPU_PROFILE_SCOPE("m_pRenderManager::Render");
+
         DX_TRY(m_pRenderManager.Render());
     }
     
+
     m_pEngineGUI.Render();
     
     return m_pGraphicDevice.End_Frame();
@@ -134,8 +127,6 @@ HRESULT  GameInstance::ShutDown() {
     m_pEngineGUI.Shutdown();
     Shutdown_TestMesh();
     m_bResizePending = false;
-    
-    Shutdown_TestMesh();
     
     m_bResizePending = false;
     
@@ -154,106 +145,142 @@ GameInstance& GameInstance::Get_Instance() {
     return instance;
 }
 
-HRESULT GameInstance::Initialize_TestMesh()
+HRESULT GameInstance::Ensure_HelmetModelLoaded()
 {
-    if (m_TestMesh)
+    if (m_bModelLoaded)
         return S_OK;
 
-    auto* CommandList = m_pGraphicDevice.Get_CommandList();
-    if (!CommandList)
-        return E_UNEXPECTED;
+    const std::filesystem::path ModelPath =
+        LR"(C:\Users\Yun\Desktop\DirectX12-Personal-Project\Assets\DamagedHelmet.glb)";
 
-    const Vertex Vertices[] = {
-        {
-            {-0.5f, -0.5f, 0.5f},
-            { 0.f,   0.f, -1.f},
-            { 0.f,   1.f}
-        },
-        {
-                { 0.f,   0.5f, 0.5f},
-                { 0.f,   0.f, -1.f},
-                { 0.5f,  0.f}
-        },
-        {
-                { 0.5f, -0.5f, 0.5f},
-                { 0.f,   0.f, -1.f},
-                { 1.f,   1.f}
-        }
-    };
-
-    const uint32_t Indices[] = {0, 1, 2};
-
-    auto Mesh = std::make_unique<MeshResource>();
-
-    DX_TRY(Mesh->Initialize(m_pGraphicDevice.Get_Device(), CommandList,
-        Vertices, static_cast<uint32_t>(_countof(Vertices)),
-        Indices, static_cast<uint32_t>(_countof(Indices))));
+    DX_TRY(EngineModelLoader::Load(
+        ModelPath,
+        m_pGraphicDevice,
+        m_pGraphicDevice.Get_CommandList(),
+        m_Model));
     
-    m_TestMesh = std::move(Mesh);
-    Initialize_TestTransforms();
-    
+    m_bModelLoaded = true;
     return S_OK;
 }
 void GameInstance::Shutdown_TestMesh() {
     m_pRenderManager.Clear_DrawList();
-    m_TestMesh.reset();
+    m_Model = {};
+    m_bModelLoaded = false;
 }
 
 HRESULT GameInstance::Update_CameraProjection() {
     const auto& Desc = m_pGraphicDevice.Get_GraphicDeviceDesc();
 
-    if (Desc.m_iWindowWidth == 0 || Desc.m_iWindowHeight == 0)  return E_INVALIDARG; // Window Scale must be over 1x1
+    if (Desc.m_iWindowWidth == 0 || Desc.m_iWindowHeight == 0)
+        return E_INVALIDARG;
 
-    const float AspectRatio = static_cast<float>(Desc.m_iWindowWidth) / static_cast<float>(Desc.m_iWindowHeight);
+    const float AspectRatio =
+        static_cast<float>(Desc.m_iWindowWidth) /
+        static_cast<float>(Desc.m_iWindowHeight);
 
-    return m_Camera.Set_Perspective(DirectX::XM_PIDIV4, AspectRatio, 0.1f, 1000.f);
+    return m_Camera.Set_Perspective(
+        DirectX::XM_PIDIV4, AspectRatio, 0.1f, 1000.f);
 }
 
-void GameInstance::Initialize_TestTransforms() {
-    // Guizmo Transform
-    constexpr float Offsets[] = {-0.6f, 0.6f};
+HRESULT GameInstance::Submit_SceneMeshes(const Scene& ActiveScene) {
+    using namespace DirectX;
 
-    for (size_t Index = 0; Index < m_TestWorlds.size(); ++Index) {
-        XMStoreFloat4x4(&m_TestWorlds[Index], XMMatrixScaling(0.7f, 0.7f, 0.7f) *
-            XMMatrixTranslation(Offsets[Index], 0.f, 0.f));
-    }
-}
+    const auto EditorParams = m_pEngineGUI.Get_MaterialDrawParams();
 
-void GameInstance::Update_TestMeshEditor() {
-    // Guizmo Transform
+    for (const auto& Object : ActiveScene.Get_Objects()) {
+        if (Object->Is_DestroyRequested())
+            continue;
     
-    m_pEngineGUI.Draw_Gizmo(m_Camera.Get_View(), m_Camera.Get_Projection(),m_TestWorlds[0]);
-}
+        const auto* Renderer = Object->Get_Component<MeshRenderer>();
+        if (!Renderer)
+            continue;
 
-HRESULT GameInstance::Submit_TestMeshes() {
-    if (!m_TestMesh) return E_UNEXPECTED;
+        const auto& Model = Renderer->Get_Model();
+        if (Model.MeshMaterials.size() != Model.Meshes.size())
+            return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
 
-    for (const auto& World : m_TestWorlds) {
-        TransformConstants Transform{};
-        Transform.World = World;
-        Transform.ViewProjection = m_Camera.Get_ViewProjection();
+        const auto ObjectWorld = Object->Get_Transform().Get_WorldMatrix();
 
-        XMStoreFloat4x4(&Transform.WorldInverseTranspose, 
-            XMMatrixTranspose(XMMatrixInverse(nullptr, XMLoadFloat4x4(&World))));
+        for (const auto& Instance : Model.Instances) {
+            const size_t MeshIndex = Instance.MeshIndex;
+            if (MeshIndex >= Model.Meshes.size() || !Model.Meshes[MeshIndex])
+                return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+
+            const auto World = XMLoadFloat4x4(&Instance.NodeWorld) * ObjectWorld;
+            if (XMVectorGetX(XMMatrixDeterminant(World)) == 0.f)
+                continue;
+
+            TransformConstants Transform{};
+            XMStoreFloat4x4(&Transform.World, World);
+            Transform.ViewProjection = m_Camera.Get_ViewProjection();
+            XMStoreFloat4x4(
+                &Transform.WorldInverseTranspose,
+                XMMatrixTranspose(XMMatrixInverse(nullptr, World)));
+
+            const auto& Source = Model.MeshMaterials[MeshIndex];
+
+            const auto ResolveSRV = [](const auto& Textures,
+                                       std::optional<size_t> Index,
+                                       D3D12_GPU_DESCRIPTOR_HANDLE& Out) -> HRESULT {
+                Out = {};
+                if (!Index.has_value())
+                    return S_OK;
+
+                if (*Index >= Textures.size() || !Textures[*Index])
+                    return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
         
-        DX_TRY(m_pRenderManager.Submit_Mesh(*m_TestMesh, Transform));
+                Out = Textures[*Index]->SRV.GPU;
+                return S_OK;
+            };
+
+            D3D12_GPU_DESCRIPTOR_HANDLE BaseColorSRV{};
+            D3D12_GPU_DESCRIPTOR_HANDLE MetallicRoughnessSRV{};
+
+            DX_TRY(ResolveSRV(Model.Textures,
+                              Source.BaseColorImageIndex,
+                              BaseColorSRV));
+
+            DX_TRY(ResolveSRV(Model.MetallicRoughnessTextures,
+                              Source.MetallicRoughnessImageIndex,
+                              MetallicRoughnessSRV));
+
+            MaterialConstants Material{};
+            Material.BaseColorFactor = Source.BaseColorFactor;
+            Material.UVScale = EditorParams.UVScale;
+            Material.Metallic = Source.MetallicFactor;
+            Material.Roughness = Source.RoughnessFactor;
+
+            Material.UseBaseColorTexture =
+                (EditorParams.UseBaseColorTexture != 0 && BaseColorSRV.ptr != 0) ? 1u : 0u;
+
+            Material.UseMetallicRoughnessTexture =
+                MetallicRoughnessSRV.ptr != 0 ? 1u : 0u;
+
+            DX_TRY(m_pRenderManager.Submit_Mesh(
+                *Model.Meshes[MeshIndex], Transform, Material,
+                BaseColorSRV, MetallicRoughnessSRV));
+        }
     }
 
     return S_OK;
 }
 
-void GameInstance::Update_LightingConstants() {
+void GameInstance::Update_LightingConstants(const Scene& ActiveScene) {
+    using namespace DirectX;
+
     LightingConstants Constants{};
 
-    const auto& ViewProjection = m_Camera.Get_ViewProjection();
-
-    DirectX::XMStoreFloat4x4(&Constants.InverseViewProjection,
-        DirectX::XMMatrixInverse(nullptr,DirectX::XMLoadFloat4x4(&ViewProjection)));
+    const auto& ViewProjection =m_Camera.Get_ViewProjection();
+    XMStoreFloat4x4(
+        &Constants.InverseViewProjection,
+        XMMatrixInverse(nullptr, XMLoadFloat4x4(&ViewProjection)));
 
     const auto& Position = m_Camera.Get_Position();
+    Constants.CameraPosition = {Position.x, Position.y, Position.z, 0.f};
 
-    Constants.CameraPosition = { Position.x, Position.y, Position.z, 0.f };
+    m_pLightManager.Collect(ActiveScene, Constants);
 
     m_pRenderManager.Set_LightingConstants(Constants);
     m_pRenderManager.Set_DebugDepthRange(m_Camera.Get_NearZ(), m_Camera.Get_FarZ());
 }
+

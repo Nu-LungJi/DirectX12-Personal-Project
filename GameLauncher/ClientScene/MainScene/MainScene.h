@@ -1,12 +1,13 @@
 ﻿#pragma once
 #include "EngineComponent/Scene/Scene.h"
 
-class MainScene final : ENGINE::Scene {
-public:
-    HRESULT Initialize();
+namespace ENGINE {
+    struct ModelResource;
+}
     
-    void    Update(const float& DT);
-    void    Late_Update(const float& DT);
+class MainScene final : public ENGINE::Scene {
+public:
+    HRESULT Initialize(const ENGINE::ModelResource& HelmetModel);
     
     HRESULT Release();
 };

@@ -2,10 +2,14 @@
 #include "GraphicDevice.h"
 #include "GraphicsTypes.h"
 #include "RenderManager.h"
+#include "EngineComponent/Scene/Scene.h"
+#include "EngineComponent/LightComponent/LightComponent.h"
+#include "EngineComponent/MeshRenderer/MeshRenderer.h"
 
+ENGINE_USE
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
-HRESULT ENGINE::EngineGUI::Initialize(GraphicDevice& Device) {
+HRESULT EngineGUI::Initialize(GraphicDevice& Device) {
     if (m_pGraphicDevice) return E_UNEXPECTED;
     
     const auto& Desc = Device.Get_GraphicDeviceDesc();
@@ -111,7 +115,119 @@ void ENGINE::EngineGUI::Free_SRV(ImGui_ImplDX12_InitInfo* Info, D3D12_CPU_DESCRI
     }
 }
 
-void ENGINE::EngineGUI::Shutdown() {
+void EngineGUI::Draw_Hierarchy(Scene& scene)
+{
+    if (ImGui::Begin("Hierarchy")) {
+        ImGui::TextUnformatted(scene.Is_Dirty() ? "Scene *" : "Scene");
+
+        for (const auto& object : scene.Get_Objects()) {
+            if (!object->Is_DestroyRequested() &&
+                object->Get_ParentID() == InvalidObjectID) {
+                Draw_ObjectNode(scene, *object);
+                }
+        }
+    }
+    ImGui::End();
+}
+void EngineGUI::Draw_Detail(Scene& scene)
+{
+    GameObject* selected = scene.Find_Object(m_SelectedObjectID);
+    if (!selected)
+        Clear_Selection();
+
+    if (ImGui::Begin("Detail")) {
+        if (selected) {
+            ImGui::TextUnformatted(selected->Get_Name().c_str());
+            ImGui::Separator();
+            if (ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen)) {
+                if (Draw_TransformEditor(selected->Get_Transform()))
+                    scene.Mark_Dirty();
+            }
+            
+            bool componentChanged = false;
+            constexpr float maxLightValue = std::numeric_limits<float>::max();
+
+            if (auto* point = selected->Get_Component<PointLight>();
+                point && ImGui::CollapsingHeader("Point Light")) {
+                ImGui::PushID("PointLight");
+
+                componentChanged |= ImGui::Checkbox("Enabled", &point->Enabled);
+                componentChanged |= ImGui::ColorEdit3("Color", &point->Color.x);
+                componentChanged |= ImGui::DragFloat(
+                    "Intensity", &point->Intensity, 0.05f,
+                    0.0f, maxLightValue, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+                componentChanged |= ImGui::DragFloat(
+                    "Range", &point->Range, 0.05f,
+                    0.0f, maxLightValue, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+
+                ImGui::PopID();
+                }
+
+            if (auto* sun = selected->Get_Component<DirectionalLight>();
+                sun && ImGui::CollapsingHeader("Directional Light")) {
+                ImGui::PushID("DirectionalLight");
+
+                componentChanged |= ImGui::Checkbox("Enabled", &sun->Enabled);
+                componentChanged |= ImGui::ColorEdit3("Color", &sun->Color.x);
+                componentChanged |= ImGui::DragFloat(
+                    "Intensity", &sun->Intensity, 0.05f,
+                    0.0f, maxLightValue, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+
+                ImGui::PopID();
+                }
+
+            if (selected->Get_Component<MeshRenderer>() &&
+                ImGui::CollapsingHeader("Mesh Renderer")) {
+                ImGui::TextUnformatted("Mesh renderer attached");
+                }
+
+            if (componentChanged)
+                scene.Mark_Dirty();
+            
+        } else {
+            ImGui::TextDisabled("Select an object in Hierarchy.");
+        }
+    }
+    ImGui::End();
+}
+void EngineGUI::Draw_ObjectNode(const Scene& scene, const GameObject& object)
+{
+    const auto isChild = [&](const auto& candidate) {
+        return !candidate->Is_DestroyRequested() &&
+               candidate->Get_ParentID() == object.Get_ID();
+    };
+
+    const auto& objects = scene.Get_Objects();
+    const bool hasChildren = std::any_of(objects.begin(), objects.end(), isChild);
+
+    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow |
+                               ImGuiTreeNodeFlags_SpanAvailWidth;
+
+    if (!hasChildren)
+        flags |= ImGuiTreeNodeFlags_Leaf;
+
+    if (m_SelectedObjectID == object.Get_ID())
+        flags |= ImGuiTreeNodeFlags_Selected;
+
+    const std::string widgetID = std::to_string(object.Get_ID());
+    const bool open = ImGui::TreeNodeEx(
+        widgetID.c_str(), flags, "%s", object.Get_Name().c_str());
+
+    if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
+        m_SelectedObjectID = object.Get_ID();
+
+    if (open) {
+        if (hasChildren) {
+            for (const auto& child : objects) {
+                if (isChild(child))
+                    Draw_ObjectNode(scene, *child);
+            }
+        }
+        ImGui::TreePop();
+    }
+}
+
+void EngineGUI::Shutdown() {
     if (!m_pGraphicDevice) return;
 
     m_bInitialized = false;
@@ -164,6 +280,9 @@ void ENGINE::EngineGUI::Draw_DebugWindow(RenderManager& Renderer) {
         if (ImGui::Button("Open CPU Profiler")) {
             m_CPUProfilerPanel.Set_Open(true);
         }
+        if (ImGui::Button("Open Material Editor")) {
+            m_MaterialEditor.Set_Open(true);
+        }
         ImGui::Separator();
 
         const auto Requested = Renderer.Get_RequestedGraphicsQuality();
@@ -183,7 +302,8 @@ void ENGINE::EngineGUI::Draw_DebugWindow(RenderManager& Renderer) {
             ImGui::EndCombo();
         }
 
-        if (const auto* SceneColor = Renderer.Get_RenderTarget(RenderTargetID::SceneColor)) {
+        if (const auto* SceneColor = Renderer.Get_RenderTarget(RenderTargetID::SceneColor))
+        {
             const auto& Desc = SceneColor->Get_RenderTargetDesc();
             ImGui::Text("Render resolution: %u x %u", Desc.RenderTargetWidth, Desc.RenderTargetHeight);
         }
@@ -193,6 +313,7 @@ void ENGINE::EngineGUI::Draw_DebugWindow(RenderManager& Renderer) {
     
     // Draw the profiler as an independent ImGui window.
     m_CPUProfilerPanel.Render();
+    m_MaterialEditor.Draw(m_pNodeEditor);
 }
 
 void ENGINE::EngineGUI::Render() const {
@@ -240,6 +361,45 @@ void ENGINE::EngineGUI::Draw_Gizmo(const DirectX::XMFLOAT4X4& View, const Direct
     if (std::isfinite(Determinant) && std::abs(Determinant) > FLT_EPSILON) World = EditedWorld;
 }
 
+void EngineGUI::Draw_SelectedGizmo(Scene& ActiveScene, const DirectX::XMFLOAT4X4& View,
+    const DirectX::XMFLOAT4X4& Projection) {
+    using namespace DirectX;
+
+    auto* Selected = ActiveScene.Find_Object(m_SelectedObjectID);
+    if (!Selected)
+        return;
+
+    auto& Target = Selected->Get_Transform();
+
+    XMFLOAT4X4 Before{};
+    XMStoreFloat4x4(&Before, Target.Get_WorldMatrix());
+
+    XMFLOAT4X4 Edited = Before;
+    Draw_Gizmo(View, Projection, Edited);
+
+    bool Changed = false;
+    for (size_t Row = 0; Row < 4; ++Row) {
+        for (size_t Col = 0; Col < 4; ++Col) {
+            if (Before.m[Row][Col] != Edited.m[Row][Col])
+                Changed = true;
+        }
+    }
+
+    if (!Changed)
+        return;
+
+    XMVECTOR Scale;
+    XMVECTOR Rotation;
+    XMVECTOR Position;
+    if (!XMMatrixDecompose(&Scale, &Rotation, &Position, XMLoadFloat4x4(&Edited)))
+        return;
+
+    Target.Set_Scale(Scale);
+    Target.Set_Rotation(XMQuaternionNormalize(Rotation));
+    Target.Set_Position(Position);
+    ActiveScene.Mark_Dirty();
+}
+
 void ENGINE::EngineGUI::Draw_GizmoControls() {
     if (ImGui::Begin("Transform")) {
         ImGui::TextUnformatted("Target: Test Mesh 1");
@@ -253,3 +413,32 @@ void ENGINE::EngineGUI::Draw_GizmoControls() {
     ImGui::End();
 }
 
+bool EngineGUI::Draw_TransformEditor(Transform& target)
+{
+    using namespace DirectX;
+
+    bool changed = false;
+
+    auto position = target.Get_Position();
+    if (ImGui::DragFloat3("Position", &position.x, 0.05f)) {
+        target.Set_Position(position);
+        changed = true;
+    }
+
+    auto rotation = target.Get_Rotation();
+    if (ImGui::DragFloat4("Rotation (Quaternion)", &rotation.x, 0.01f)) {
+        const XMVECTOR q = XMLoadFloat4(&rotation);
+        if (XMVectorGetX(XMVector4LengthSq(q)) > 1e-8f) {
+            target.Set_Rotation(XMQuaternionNormalize(q));
+            changed = true;
+        }
+    }
+
+    auto scale = target.Get_Scale();
+    if (ImGui::DragFloat3("Scale", &scale.x, 0.01f)) {
+        target.Set_Scale(scale);
+        changed = true;
+    }
+
+    return changed;
+}

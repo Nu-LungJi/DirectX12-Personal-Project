@@ -2,10 +2,18 @@
 
 #include "EngineLogger.h"
 #include "EngineDebugger.h"
+
 #include "MeshResource.h"
 #include "ShaderManager.h"
 #include "ToneMappingPass.h"
+
+#include <DirectXTK/ResourceUploadBatch.h>
 ENGINE_USE
+
+namespace {
+    constexpr UINT MaterialRootIndex = 2;
+    constexpr UINT MaterialConstantCount = static_cast<UINT>(sizeof(MaterialConstants) / sizeof(uint32_t));
+}
 
 HRESULT GeometryPass::Initialize(class RenderManager& Manager, const class ShaderManager& Shaders, const std::wstring& ShaderPath) {
     if (m_RootSignature || m_PipelineState) return E_UNEXPECTED;
@@ -16,6 +24,7 @@ HRESULT GeometryPass::Initialize(class RenderManager& Manager, const class Shade
     if (SUCCEEDED(Result)) Result = Create_RootSignature(Manager.m_pGraphicDevice->Get_Device());
     if (SUCCEEDED(Result)) Result = Create_PipelineState(Manager);
     if (SUCCEEDED(Result)) Result = Initialize_TransformBuffer(*Manager.m_pGraphicDevice);
+    if (SUCCEEDED(Result)) Result = Initialize_CheckerTexture(*Manager.m_pGraphicDevice);
     
     if (FAILED(Result)) ShutDown();
     
@@ -44,8 +53,23 @@ HRESULT GeometryPass::Render(class RenderManager& RM, std::span<const GeometryDr
 
     const uint32_t BaseSlot = FrameIndex * MaxGeometryDrawCount;
 
+    ID3D12DescriptorHeap* Heaps[] = { Device.Get_ResourceAllocator().Get_Heap() };
+
+    CommandList->SetDescriptorHeaps(_countof(Heaps), Heaps);
+    
     for (uint32_t i = 0; i < Items.size(); ++i) {
+        const auto& Item = Items[i];
+
         Bind_Transform(CommandList, BaseSlot + i);
+        const auto TextureSRV = Item.BaseColorSRV.ptr != 0 ? Item.BaseColorSRV : m_CheckerSRV.GPU;
+        CommandList->SetGraphicsRootDescriptorTable(1, TextureSRV);
+        
+        const auto MRSRV = Item.MetallicRoughnessSRV.ptr != 0 ? Item.MetallicRoughnessSRV : m_CheckerSRV.GPU;
+
+        CommandList->SetGraphicsRootDescriptorTable(3, MRSRV);
+        
+        CommandList->SetGraphicsRoot32BitConstants(MaterialRootIndex, MaterialConstantCount,
+            &Item.Material, 0);
         Bind_Mesh(CommandList, *Items[i].Mesh);
         Draw_Mesh(CommandList, *Items[i].Mesh);
     }
@@ -60,6 +84,14 @@ void GeometryPass::ShutDown() {
     m_RootSignature .Reset();
     m_VertexShader  .reset();
     m_PixelShader   .reset();
+    
+    if (m_CheckerAllocator) {
+        (void)m_CheckerAllocator->Free(m_CheckerSRV);
+        m_CheckerAllocator = nullptr;
+    }
+
+    m_CheckerSRV = {};
+    m_CheckerTexture.Reset();
 }
 
 HRESULT GeometryPass::Compile_Shaders(const ShaderManager& Shaders, const std::wstring& ShaderPath) {
@@ -77,11 +109,29 @@ HRESULT GeometryPass::Compile_Shaders(const ShaderManager& Shaders, const std::w
 }
 
 HRESULT GeometryPass::Create_RootSignature(ID3D12Device* Device) {
-    CD3DX12_ROOT_PARAMETER Parameter;
-    Parameter.InitAsConstantBufferView(0, 0, D3D12_SHADER_VISIBILITY_VERTEX);
+    CD3DX12_DESCRIPTOR_RANGE BaseColorRange;
+    BaseColorRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0); // t0
+
+    CD3DX12_DESCRIPTOR_RANGE MetallicRoughnessRange;
+    MetallicRoughnessRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 1); // t1
+
+    CD3DX12_ROOT_PARAMETER Parameters[4];
+    Parameters[0].InitAsConstantBufferView(0, 0, D3D12_SHADER_VISIBILITY_VERTEX);
+    Parameters[1].InitAsDescriptorTable(
+        1, &BaseColorRange, D3D12_SHADER_VISIBILITY_PIXEL);
+    Parameters[MaterialRootIndex].InitAsConstants(
+        MaterialConstantCount, 1, 0, D3D12_SHADER_VISIBILITY_PIXEL);
+    Parameters[3].InitAsDescriptorTable(
+        1, &MetallicRoughnessRange, D3D12_SHADER_VISIBILITY_PIXEL);
+    CD3DX12_STATIC_SAMPLER_DESC Sampler(0);
+    Sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_POINT;
+    Sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    Sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    Sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    Sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
 
     CD3DX12_ROOT_SIGNATURE_DESC Desc;
-    Desc.Init(1, &Parameter, 0, nullptr, 
+    Desc.Init(_countof(Parameters), Parameters, 1, &Sampler,
         D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT);
 
     ComPtr<ID3DBlob> Blob;
@@ -233,6 +283,64 @@ void GeometryPass::Draw_Mesh(ID3D12GraphicsCommandList* CommandList, const MeshR
     }
 }
 
+HRESULT GeometryPass::Initialize_CheckerTexture(GraphicDevice& Device) {
+    constexpr UINT Size = 8;
+    constexpr DXGI_FORMAT Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+
+    std::array<uint32_t, Size * Size> Pixels{};
+    for (UINT y = 0; y < Size; ++y) {
+        for (UINT x = 0; x < Size; ++x) {
+            const bool White = ((x + y) % 2) == 0;
+            Pixels[y * Size + x] = White ? 0xFFFFFFFFu : 0xFF000000u;
+        }
+    }
+
+    auto* NativeDevice = Device.Get_Device();
+    const CD3DX12_HEAP_PROPERTIES Heap(D3D12_HEAP_TYPE_DEFAULT);
+    const auto Desc = CD3DX12_RESOURCE_DESC::Tex2D(Format, Size, Size, 1, 1);
+
+    HRESULT Result = NativeDevice->CreateCommittedResource(
+        &Heap, D3D12_HEAP_FLAG_NONE, &Desc,
+        D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+        IID_PPV_ARGS(m_CheckerTexture.ReleaseAndGetAddressOf()));
+    if (FAILED(Result))
+        return Result;
+
+    D3D12_SUBRESOURCE_DATA Source{};
+    Source.pData = Pixels.data();
+    Source.RowPitch = Size * sizeof(uint32_t);
+    Source.SlicePitch = Source.RowPitch * Size;
+
+    try {
+        DirectX::ResourceUploadBatch Upload(NativeDevice);
+        Upload.Begin();
+        Upload.Upload(m_CheckerTexture.Get(), 0, &Source, 1);
+        Upload.Transition(
+            m_CheckerTexture.Get(),
+            D3D12_RESOURCE_STATE_COPY_DEST,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+
+        auto Completion = Upload.End(Device.Get_CommandQueue());
+        Completion.get();
+    }
+    catch (const std::exception& Error) {
+        (void)EngineLogger::Error(
+            LogChannels::Graphics, "Checker texture upload failed: {}", Error.what());
+        return E_FAIL;
+    }
+
+    auto& Allocator = Device.Get_ResourceAllocator();
+    Result = Allocator.Allocate(m_CheckerSRV);
+    if (FAILED(Result))
+        return Result;
+
+    m_CheckerAllocator = &Allocator;
+    NativeDevice->CreateShaderResourceView(
+        m_CheckerTexture.Get(), nullptr, m_CheckerSRV.CPU);
+
+    return S_OK;
+}
+
 RenderManager::~RenderManager() { ShutDown(); }
 
 HRESULT RenderManager::Initialize(GraphicDevice& Device, const ShaderManager& Shaders, const std::wstring& GeometryShaderPath) {
@@ -317,21 +425,29 @@ HRESULT RenderManager::Render() {
 
     //return m_DebugViewPass.Render(*this);
     
-    if (!m_pGraphicDevice || !m_pGraphicDevice->Get_CommandList()) return E_UNEXPECTED;
+    if (!m_pGraphicDevice) return E_UNEXPECTED;
 
-    HRESULT Result = m_GeometryPass.Render(*this, std::span<const GeometryDrawItem>(m_DrawItems.data(), m_DrawCount));
+    auto* List = m_pGraphicDevice->Get_CommandList();
+    if (!List) return E_UNEXPECTED;
+
+    HRESULT Result = m_GeometryPass.Render(
+        *this, std::span<const GeometryDrawItem>(m_DrawItems.data(), m_DrawCount));
 
     Clear_DrawList();
-
     if (FAILED(Result)) return Result;
 
     Result = m_LightingPass.Render(*this, m_LightingConstants);
     if (FAILED(Result)) return Result;
 
-    if (m_DebugViewEnabled)
-        return m_DebugViewPass.Render(*this);
+    const bool UsedDebugView = m_DebugViewEnabled;
+    if (UsedDebugView)
+        Result = m_DebugViewPass.Render(*this);
+    else
+        Result = m_ToneMappingPass.Render(*this);
     
-    return m_ToneMappingPass.Render(*this);
+    if (FAILED(Result)) return Result;
+
+    return S_OK;
 }
 
 HRESULT RenderManager::Resolve_TargetSize(const TargetSizeDesc& Desc, GraphicsQuality Quality, uint32_t& Width, uint32_t& Height) const {
@@ -581,13 +697,15 @@ DepthTargetResource*  RenderManager::Get_DepthTarget(const DepthTargetID ID) con
     return Index < m_DepthTargetList.size() ? m_DepthTargetList[Index].m_pDepthTargetResource.get() : nullptr;
 }
 
-HRESULT RenderManager::Submit_Mesh(const MeshResource& Mesh, const TransformConstants& Transform) {
+HRESULT RenderManager::Submit_Mesh(const MeshResource& Mesh, const TransformConstants& Transform,
+    const MaterialConstants& Material, D3D12_GPU_DESCRIPTOR_HANDLE BaseColorSRV, D3D12_GPU_DESCRIPTOR_HANDLE MetallicRoughnessSRV) {
     if (!m_pGraphicDevice) return E_UNEXPECTED;
 
     if (m_DrawCount >= MaxGeometryDrawCount) return HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
 
-    m_DrawItems[m_DrawCount++] = GeometryDrawItem{&Mesh, Transform};
-
+    m_DrawItems[m_DrawCount++] = GeometryDrawItem{
+        &Mesh, Transform, Material, BaseColorSRV, MetallicRoughnessSRV
+    };
     return S_OK;
 }
 
