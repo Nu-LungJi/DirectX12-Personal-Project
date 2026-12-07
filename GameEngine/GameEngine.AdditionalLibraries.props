@@ -4,13 +4,18 @@
 <PropertyGroup>
     	<EngineLibraryRoot>$(MSBuildThisFileDirectory)..\Extension\</EngineLibraryRoot>
 
+	<DirectXTKLibrary>$(EngineLibraryRoot)DirectXTK\DirectXTK12.lib</DirectXTKLibrary>
+	<DirectXTKLibrary Condition="'$(UseDebugLibraries)' == 'true'">$(EngineLibraryRoot)DirectXTK\Debug\DirectXTK12.lib</DirectXTKLibrary>
     	<FmodLibraryName Condition="'$(Configuration)' == 'Debug'">fmodL_vc.lib</FmodLibraryName>
     	<FmodLibraryName Condition="'$(Configuration)' != 'Debug'">fmod_vc.lib</FmodLibraryName>
 
-	
-</PropertyGroup>
+	<FastGltfConfig>Release</FastGltfConfig>
+	<FastGltfConfig Condition="'$(UseDebugLibraries)' == 'true'">Debug</FastGltfConfig></PropertyGroup>
 
 <ItemDefinitionGroup Condition="'$(Platform)' == 'x64'">
+<ClCompile>
+  <AdditionalIncludeDirectories>$(EngineLibraryRoot)ModelLoader\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+</ClCompile>
 <Link>
 	<AdditionalLibraryDirectories>
 		$(EngineLibraryRoot)DirectXTK;
@@ -25,6 +30,7 @@
 		$(EngineLibraryRoot)IMGUIZMO;
 		$(EngineLibraryRoot)NodeEditor;
 		$(EngineLibraryRoot)PlotEditor;
+		$(EngineLibraryRoot)ModelLoader\$(FastGltfConfig);
 
 		%(AdditionalLibraryDirectories)
 	</AdditionalLibraryDirectories>
@@ -37,9 +43,13 @@
 		dxil.lib;
 
 		DirectXTex.lib;
-		DirectXTK12.lib;
+		$(DirectXTKLibrary);
 		$(FmodLibraryName);
 		GameInput.lib;
+
+		fastgltf.lib;
+		fastgltf_simdjson.lib;
+		fastgltf_simdutf.lib;
 
 		%(AdditionalDependencies)
 	</AdditionalDependencies>
