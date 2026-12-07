@@ -3,6 +3,7 @@
 #include "Engine_Interface.h"
 #include "GameInstance.h"
 #include "ClientScene/MainScene/MainScene.h"
+#include "ClientGameObject/Camera/DynamicCamera.h"
 
 class GameManager final : public Interface::Uncopyable {
 private:
@@ -24,5 +25,6 @@ private:
     ENGINE::GameInstance& m_pGameInstance;
     
     MainScene m_MainScene;
+    DynamicCamera m_DynamicCamera;
 };
 

@@ -99,7 +99,7 @@ HRESULT GameInstance::Render(Scene& ActiveScene) noexcept {
     m_pEngineGUI.Draw_DebugWindow(m_pRenderManager, m_pEngineGPUProfiler);
     m_pEngineGUI.Draw_Hierarchy(ActiveScene);
     m_pEngineGUI.Draw_Detail(ActiveScene);
-    m_pEngineGUI.Draw_SelectedGizmo(ActiveScene, m_Camera.Get_View(), m_Camera.Get_Projection());
+    m_pEngineGUI.Draw_SelectedGizmo(ActiveScene, m_pActiveCamera->Get_View(), m_pActiveCamera->Get_Projection());
     
     {
         CPU_PROFILE_SCOPE("Update_LightingConstants");
@@ -177,6 +177,10 @@ void GameInstance::Shutdown_TestMesh() {
 }
 
 HRESULT GameInstance::Update_CameraProjection() {
+    return Update_CameraProjection(*m_pActiveCamera);
+}
+
+HRESULT GameInstance::Update_CameraProjection(Camera& TargetCamera) {
     const auto& Desc = m_pGraphicDevice.Get_GraphicDeviceDesc();
 
     if (Desc.m_iWindowWidth == 0 || Desc.m_iWindowHeight == 0)
@@ -186,7 +190,7 @@ HRESULT GameInstance::Update_CameraProjection() {
         static_cast<float>(Desc.m_iWindowWidth) /
         static_cast<float>(Desc.m_iWindowHeight);
 
-    return m_Camera.Set_Perspective(
+    return TargetCamera.Set_Perspective(
         DirectX::XM_PIDIV4, AspectRatio, 0.1f, 1000.f);
 }
 
@@ -220,7 +224,7 @@ HRESULT GameInstance::Submit_SceneMeshes(const Scene& ActiveScene) {
 
             TransformConstants Transform{};
             XMStoreFloat4x4(&Transform.World, World);
-            Transform.ViewProjection = m_Camera.Get_ViewProjection();
+            Transform.ViewProjection = m_pActiveCamera->Get_ViewProjection();
             XMStoreFloat4x4(
                 &Transform.WorldInverseTranspose,
                 XMMatrixTranspose(XMMatrixInverse(nullptr, World)));
@@ -278,17 +282,23 @@ void GameInstance::Update_LightingConstants(const Scene& ActiveScene) {
 
     LightingConstants Constants{};
 
-    const auto& ViewProjection =m_Camera.Get_ViewProjection();
+    const auto& ViewProjection =m_pActiveCamera->Get_ViewProjection();
     XMStoreFloat4x4(
         &Constants.InverseViewProjection,
         XMMatrixInverse(nullptr, XMLoadFloat4x4(&ViewProjection)));
 
-    const auto& Position = m_Camera.Get_Position();
+    const auto& Position = m_pActiveCamera->Get_Position();
     Constants.CameraPosition = {Position.x, Position.y, Position.z, 0.f};
 
     m_pLightManager.Collect(ActiveScene, Constants);
 
     m_pRenderManager.Set_LightingConstants(Constants);
-    m_pRenderManager.Set_DebugDepthRange(m_Camera.Get_NearZ(), m_Camera.Get_FarZ());
+    m_pRenderManager.Set_DebugDepthRange(m_pActiveCamera->Get_NearZ(), m_pActiveCamera->Get_FarZ());
 }
 
+HRESULT GameInstance::Set_ActiveCamera(Camera& NewCamera) {
+    DX_TRY(Update_CameraProjection(NewCamera));
+
+    m_pActiveCamera = &NewCamera;
+    return S_OK;
+}

@@ -79,6 +79,10 @@ public:
 	HRESULT Update_CameraProjection();
 	
 public:
+	HRESULT Set_ActiveCamera(Camera& NewCamera);
+	void Reset_ActiveCamera() noexcept { m_pActiveCamera = &m_Camera; }
+	
+public:
 	void Dump_DebugMessages() const { m_pGraphicDevice.Dump_DebugMessages(); }
 	
 public:
@@ -88,6 +92,7 @@ public:
 	
 private:
 	void Update_LightingConstants(const Scene& ActiveScene);
+	HRESULT Update_CameraProjection(Camera& TargetCamera);
 	
 private:
 	HRESULT Ensure_HelmetModelLoaded();
@@ -117,6 +122,7 @@ private:
 
 private:
 	Camera m_Camera;
+	Camera* m_pActiveCamera = &m_Camera;
 	ModelResource m_Model;
 	bool m_bModelLoaded = false;
 };

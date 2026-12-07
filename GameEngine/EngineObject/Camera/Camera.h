@@ -20,11 +20,15 @@ public:
     const DirectX::XMFLOAT4X4& Get_ViewProjection() const noexcept { return m_ViewProjection; }
     
 public:
-    const DirectX::XMFLOAT3& Get_Position() const noexcept {
-        return m_Position;
-    }
+    const DirectX::XMFLOAT3& Get_Position() const noexcept { return m_Position; }
 
+    float Get_Yaw() const noexcept { return m_fYaw; }
+    
+    float Get_Pitch() const noexcept { return m_fPitch; }
+    
+public:
     float Get_NearZ() const noexcept { return m_fNearZ; }
+    
     float Get_FarZ() const noexcept { return m_fFarZ; }
     
 private:
