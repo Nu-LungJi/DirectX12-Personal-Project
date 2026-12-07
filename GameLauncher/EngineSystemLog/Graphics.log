@@ -1,0 +1,80 @@
+[2026-12-03 03:01:21.801][ERROR][Graphics][Thread: 28000]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp:163
+  Message : 
+[DX12][ERROR] 시스템에서 지정된 장치로부터 데이터를 읽을 수 없습니다. (0x8007001E)
+  Location : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp(163)
+  Function : long __cdecl ENGINE::GameInstance::Initialize_TestMesh(void)
+  Message  : 시스템에서 지정된 장치로부터 데이터를 읽을 수 없습니다.
+  Call     : EngineModelLoader::Load( ModelPath, m_pGraphicDevice.Get_Device(), m_pGraphicDevice.Get_CommandList(), m_Model)
+[2026-12-03 03:01:21.802][ERROR][Graphics][Thread: 28000]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp:95
+  Message : 
+[DX12][ERROR] 시스템에서 지정된 장치로부터 데이터를 읽을 수 없습니다. (0x8007001E)
+  Location : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp(95)
+  Function : long __cdecl ENGINE::GameInstance::Render(void) noexcept
+  Message  : 시스템에서 지정된 장치로부터 데이터를 읽을 수 없습니다.
+  Call     : Initialize_TestMesh()
+[2026-12-03 03:01:37.766][ERROR][Graphics][Thread: 23492]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp:163
+  Message : 
+[DX12][ERROR] 시스템에서 지정된 장치로부터 데이터를 읽을 수 없습니다. (0x8007001E)
+  Location : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp(163)
+  Function : long __cdecl ENGINE::GameInstance::Initialize_TestMesh(void)
+  Message  : 시스템에서 지정된 장치로부터 데이터를 읽을 수 없습니다.
+  Call     : EngineModelLoader::Load( ModelPath, m_pGraphicDevice.Get_Device(), m_pGraphicDevice.Get_CommandList(), m_Model)
+[2026-12-03 03:01:37.766][ERROR][Graphics][Thread: 23492]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp:95
+  Message : 
+[DX12][ERROR] 시스템에서 지정된 장치로부터 데이터를 읽을 수 없습니다. (0x8007001E)
+  Location : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp(95)
+  Function : long __cdecl ENGINE::GameInstance::Render(void) noexcept
+  Message  : 시스템에서 지정된 장치로부터 데이터를 읽을 수 없습니다.
+  Call     : Initialize_TestMesh()
+[2026-12-05 02:53:10.508][ERROR][Graphics][Thread: 9560]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp:164
+  Message : 
+[DX12][ERROR] 데이터가 올바르지 않습니다. (0x8007000D)
+  Location : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp(164)
+  Function : long __cdecl ENGINE::GameInstance::Ensure_HelmetModelLoaded(void)
+  Message  : 데이터가 올바르지 않습니다.
+  Call     : EngineModelLoader::Load( ModelPath, m_pGraphicDevice, m_pGraphicDevice.Get_CommandList(), m_Model)
+[2026-12-05 02:53:10.510][ERROR][Graphics][Thread: 9560]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp:95
+  Message : 
+[DX12][ERROR] 데이터가 올바르지 않습니다. (0x8007000D)
+  Location : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp(95)
+  Function : long __cdecl ENGINE::GameInstance::Render(class ENGINE::Scene &) noexcept
+  Message  : 데이터가 올바르지 않습니다.
+  Call     : Ensure_HelmetModelLoaded()
+[2026-12-06 17:05:22.666][ERROR][Graphics][Thread: 18536]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp:164
+  Message : 
+[DX12][ERROR] 데이터가 올바르지 않습니다. (0x8007000D)
+  Location : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp(164)
+  Function : long __cdecl ENGINE::GameInstance::Ensure_HelmetModelLoaded(void)
+  Message  : 데이터가 올바르지 않습니다.
+  Call     : EngineModelLoader::Load( ModelPath, m_pGraphicDevice, m_pGraphicDevice.Get_CommandList(), m_Model)
+[2026-12-06 17:05:22.669][ERROR][Graphics][Thread: 18536]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp:95
+  Message : 
+[DX12][ERROR] 데이터가 올바르지 않습니다. (0x8007000D)
+  Location : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp(95)
+  Function : long __cdecl ENGINE::GameInstance::Render(class ENGINE::Scene &) noexcept
+  Message  : 데이터가 올바르지 않습니다.
+  Call     : Ensure_HelmetModelLoaded()
+[2026-12-07 19:48:59.498][ERROR][Graphics][Thread: 30224]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp:164
+  Message : 
+[DX12][ERROR] 데이터가 올바르지 않습니다. (0x8007000D)
+  Location : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp(164)
+  Function : long __cdecl ENGINE::GameInstance::Ensure_HelmetModelLoaded(void)
+  Message  : 데이터가 올바르지 않습니다.
+  Call     : EngineModelLoader::Load( ModelPath, m_pGraphicDevice, m_pGraphicDevice.Get_CommandList(), m_Model)
+[2026-12-07 19:48:59.501][ERROR][Graphics][Thread: 30224]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp:95
+  Message : 
+[DX12][ERROR] 데이터가 올바르지 않습니다. (0x8007000D)
+  Location : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineManager\00. GameInstance\GameInstance.cpp(95)
+  Function : long __cdecl ENGINE::GameInstance::Render(class ENGINE::Scene &) noexcept
+  Message  : 데이터가 올바르지 않습니다.
+  Call     : Ensure_HelmetModelLoaded()

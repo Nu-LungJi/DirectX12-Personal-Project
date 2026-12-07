@@ -1,0 +1,15 @@
+[2026-12-03 03:01:21.803][ERROR][Engine][Thread: 28000]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameLauncher\ClientLauncher\GameLauncher.cpp:165
+  Message : Rendering failed: 0x8007001E
+[2026-12-03 03:01:37.768][ERROR][Engine][Thread: 23492]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameLauncher\ClientLauncher\GameLauncher.cpp:165
+  Message : Rendering failed: 0x8007001E
+[2026-12-05 02:53:10.511][ERROR][Engine][Thread: 9560]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameLauncher\ClientLauncher\GameLauncher.cpp:165
+  Message : Rendering failed: 0x8007000D
+[2026-12-06 17:05:22.674][ERROR][Engine][Thread: 18536]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameLauncher\ClientLauncher\GameLauncher.cpp:165
+  Message : Rendering failed: 0x8007000D
+[2026-12-07 19:48:59.502][ERROR][Engine][Thread: 30224]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameLauncher\ClientLauncher\GameLauncher.cpp:165
+  Message : Rendering failed: 0x8007000D

@@ -1,0 +1,12 @@
+[2026-11-26 18:55:06.750][WARNING][Diagnostics][Thread: 18440]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineEditor\EngineDebugger\EngineDiagnostics\EngineDiagnostics.cpp:162
+  Message : 
+[DX12][WARNING] UNKNOWN_MESSAGE_ID (#1328)
+  Category : STATE_CREATION
+  Message  : ID3D12Device::CreateCommittedResource: Ignoring InitialState D3D12_RESOURCE_STATE_COPY_DEST. Buffers are effectively created in state D3D12_RESOURCE_STATE_COMMON.
+[2026-11-26 18:55:06.757][WARNING][Diagnostics][Thread: 18440]
+  Source  : C:\Users\Yun\Desktop\DirectX12-Personal-Project\GameEngine\EngineEditor\EngineDebugger\EngineDiagnostics\EngineDiagnostics.cpp:162
+  Message : 
+[DX12][WARNING] UNKNOWN_MESSAGE_ID (#1328)
+  Category : STATE_CREATION
+  Message  : ID3D12Device::CreateCommittedResource: Ignoring InitialState D3D12_RESOURCE_STATE_COPY_DEST. Buffers are effectively created in state D3D12_RESOURCE_STATE_COMMON.
