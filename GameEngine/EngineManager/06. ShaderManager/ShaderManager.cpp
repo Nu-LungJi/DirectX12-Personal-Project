@@ -1,74 +1,117 @@
 ﻿#include "ShaderManager.h"
-
 #include <filesystem>
-
 #include "ShaderResource.h"
+
+#include "EngineLogger.h"
+#include "EngineDebugger.h"
+#include "EngineUtility.h"
+#include "Engine_Debug.h"
 ENGINE_USE
 
+namespace {
+    HRESULT Read_ShaderSource(const std::filesystem::path& Path, std::string& Source) {
+        std::ifstream File(Path, std::ios::binary | std::ios::ate);
+        if (!File) return HRESULT_FROM_WIN32(ERROR_OPEN_FAILED);
 
+        const std::streamoff Size = File.tellg();
+        if (Size <= 0) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
 
-HRESULT ShaderManager::Initialize() {
-    HRESULT Result = DxcCreateInstance(CLSID_DxcUtils,IID_PPV_ARGS(m_pDXCUtils.GetAddressOf()));
-    if (FAILED(Result)) return Result;
-    
-    Result = DxcCreateInstance(CLSID_DxcCompiler, IID_PPV_ARGS(m_pDXCCompiler.GetAddressOf()));
-    if (FAILED(Result)) return Result;
-    
-    return m_pDXCUtils->CreateDefaultIncludeHandler(m_pDXCIncludeHandler.GetAddressOf());
+        Source.resize(static_cast<std::size_t>(Size));
+        if (!File.seekg(0, std::ios::beg) || !File.read(Source.data(), static_cast<std::streamsize>(Size))) {
+            return HRESULT_FROM_WIN32(ERROR_READ_FAULT);
+        }
+
+        return S_OK;
+    }
+
+    std::wstring Read_DXCDiagnostics(IDxcResult& Compilation) {
+        ComPtr<IDxcBlobUtf8> Errors;
+        const HRESULT Result = Compilation.GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(Errors.GetAddressOf()), nullptr);
+
+        if (FAILED(Result)) {
+            return std::format(L"DXC_OUT_ERRORS unavailable (0x{:08X})", static_cast<uint32_t>(Result));
+        }
+
+        if (!Errors || Errors->GetStringLength() == 0) return {};
+
+        return EngineUtility::Convert_WideString(std::string_view{Errors->GetStringPointer(), Errors->GetStringLength()});
+    }
 }
 
-HRESULT ShaderManager::ShaderCompile(ShaderResource& Res) const {
-    const ShaderDesc& Desc = Res.m_ShaderDesc;
+HRESULT ShaderManager::Initialize() {
+    DX_TRY(DxcCreateInstance(CLSID_DxcUtils,IID_PPV_ARGS(m_pDXCUtils.GetAddressOf())));
+    DX_TRY(DxcCreateInstance(CLSID_DxcCompiler, IID_PPV_ARGS(m_pDXCCompiler.GetAddressOf())));
     
-    ComPtr<IDxcBlobEncoding> EncodingByteCode;
-    UINT32 EncodingVersion = DXC_CP_UTF8;
-    
-    HRESULT Result = m_pDXCUtils->LoadFile(Desc.m_sFilePath.c_str(), &EncodingVersion, EncodingByteCode.GetAddressOf());
-    if (FAILED(Result)) return Result;
-    
-    DxcBuffer Buffer = {EncodingByteCode->GetBufferPointer(), EncodingByteCode->GetBufferSize(), EncodingVersion };
-    
-    const auto parent = std::filesystem::path(Desc.m_sFilePath).parent_path();
-    const std::wstring includePath = parent.empty() ? L"." : parent.wstring();
-    
-    ComPtr<IDxcResult> result;
+    return DX_CHECK(m_pDXCUtils->CreateDefaultIncludeHandler(m_pDXCIncludeHandler.GetAddressOf()));
+}
 
-    LPCWSTR arguments[]{
+HRESULT ShaderManager::Compile_Shader(ShaderResource& Res) const {
+    const ShaderDesc& Desc = Res.m_ShaderDesc;
+
+    const auto LogFailure = [&Desc](std::wstring_view Operation, HRESULT Result, std::wstring_view Detail = {},
+        std::source_location Location = std::source_location::current()) {
+        (void)EngineLogger::Error(LogChannels::Resource,
+            std::format(L"{} failed (0x{:08X}) | {} | entry={} | profile={}\n{}",
+                        Operation, static_cast<uint32_t>(Result), Desc.m_sFilePath,
+                        Desc.m_sEntryPoint, Desc.m_sTargetProfile, Detail), Location);
+        return Result;
+    };
+
+    const std::filesystem::path SourcePath(Desc.m_sFilePath);
+    std::string Source;
+    HRESULT Result = Read_ShaderSource(SourcePath, Source);
+    
+    if (FAILED(Result)) return LogFailure(L"Read shader source", Result);
+
+    const DxcBuffer Buffer{Source.data(), Source.size(), DXC_CP_UTF8};
+    const auto Parent = SourcePath.parent_path();
+    const std::wstring IncludePath = Parent.empty() ? L"." : Parent.wstring();
+
+    LPCWSTR Arguments[] = {
         Desc.m_sFilePath.c_str(),
         L"-E", Desc.m_sEntryPoint.c_str(),
         L"-T", Desc.m_sTargetProfile.c_str(),
-        L"-I", includePath.c_str()
+        L"-I", IncludePath.c_str()
     };
-    
-    Result = m_pDXCCompiler->Compile(&Buffer, arguments, static_cast<UINT32>(_countof(arguments)),
-        m_pDXCIncludeHandler.Get(), IID_PPV_ARGS(result.GetAddressOf()));
-    if (FAILED(Result)) return Result;
-    
-    ComPtr<IDxcBlobUtf8> Errors;
 
-    Result = result->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(Errors.GetAddressOf()), nullptr);
-    if (FAILED(Result)) return Result;
-    
-    if (Errors && Errors->GetStringLength() > 0) OutputDebugStringA(Errors->GetStringPointer());
+    ComPtr<IDxcResult> Compilation;
+    Result = m_pDXCCompiler->Compile(
+        &Buffer, Arguments, static_cast<UINT32>(_countof(Arguments)),
+        m_pDXCIncludeHandler.Get(), IID_PPV_ARGS(Compilation.GetAddressOf()));
+    if (FAILED(Result))
+        return LogFailure(L"DXC Compile", Result);
 
     HRESULT Status = E_FAIL;
-    Result = result->GetStatus(&Status);
-    if (FAILED(Result)) return Result;
-    if (FAILED(Status)) return Status;
-    
+    Result = Compilation->GetStatus(&Status);
+    if (FAILED(Result))
+        return LogFailure(L"DXC GetStatus", Result);
+
+    const std::wstring Detail = Read_DXCDiagnostics(*Compilation.Get());
+    if (FAILED(Status))
+        return LogFailure(L"HLSL compilation", Status, Detail);
+
+    if (!Detail.empty()) {
+        (void)EngineLogger::Warning(LogChannels::Resource,std::format(L"{} | entry={} | profile={}\n{}",
+                        Desc.m_sFilePath, Desc.m_sEntryPoint, Desc.m_sTargetProfile, Detail));
+    }
+
     ComPtr<IDxcBlob> ByteCode;
+    Result = Compilation->GetOutput(
+        DXC_OUT_OBJECT, IID_PPV_ARGS(ByteCode.GetAddressOf()), nullptr);
+    if (FAILED(Result))
+        return LogFailure(L"DXC GetOutput(DXC_OUT_OBJECT)", Result);
+    if (!ByteCode)
+        return LogFailure(L"DXC GetOutput(DXC_OUT_OBJECT)", E_UNEXPECTED);
 
-    Result = result->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(ByteCode.GetAddressOf()), nullptr);
-    if (FAILED(Result)) return Result;
-
-    Res.m_pByteCode = ByteCode;
+    Res.m_pByteCode = std::move(ByteCode);
+    
     return S_OK;
 }
 
 void ShaderManager::Update() {
 #ifdef _DEBUG
     const auto now = std::chrono::steady_clock::now();
-    if (now - m_lastShaderCheck < std::chrono::milliseconds(500)) return;
+    if (now - m_lastShaderCheck < m_CheckInterval) return; // if Lower than 3s, it is not monitored.
 
     m_lastShaderCheck = now;
     
@@ -79,7 +122,7 @@ void ShaderManager::Update() {
 
         watched.LastWriteTime = CurWriteTime;
 
-        const HRESULT Result = ShaderCompile(*watched.Shader);
+        const HRESULT Result = Compile_Shader(*watched.Shader);
         OutputDebugStringA(FAILED(Result) ? "Log : Shader Reload Failed.\n" : "Log : Shader Recompiled.\n");
     }
 #endif

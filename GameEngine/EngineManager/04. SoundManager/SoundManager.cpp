@@ -1,5 +1,8 @@
 ﻿#include <FMOD/fmod.hpp>
+#include <FMOD/fmod_errors.h>
 #include "SoundManager.h"
+
+#include "EngineLogger.h"
 #include "SoundResource.h"
 ENGINE_USE
 
@@ -70,9 +73,15 @@ bool SoundManager::Load_SoundAsset(const std::string& Key, const std::filesystem
     
     const auto utf8Path = Path.u8string();
     const std::string filePath(utf8Path.begin(), utf8Path.end());
-    const FMOD_RESULT Result = m_pFMODSystem->createSound(filePath.c_str(), mode, nullptr, &Resource->m_pSound);
-    
-    if (Result != FMOD_OK) return false;
+    const FMOD_RESULT Result = m_pFMODSystem->createSound(
+    filePath.c_str(), mode, nullptr, &Resource->m_pSound);
+
+    if (Result != FMOD_OK) {
+        (void)EngineLogger::Error(LogChannels::Resource,
+            "FMOD createSound failed | key={} | path={} | result={} ({})",
+            Key, filePath, static_cast<int>(Result), FMOD_ErrorString(Result));
+        return false;
+    }
     
     m_SoundList.emplace(Key, std::move(Resource));
     

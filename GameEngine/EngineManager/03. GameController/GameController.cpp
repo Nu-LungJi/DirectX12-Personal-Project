@@ -1,9 +1,13 @@
 ﻿#include "GameController.h"
+
+#include "EngineLogger.h"
 #include "GameInstance.h"
 
 #pragma comment(lib, "gameinput.lib")
 
 ENGINE_USE
+
+GameController::~GameController() { Shutdown(); }
 
 HRESULT GameController::Initialize() {
     if (m_input) return HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED);
@@ -32,11 +36,13 @@ HRESULT GameController::Initialize() {
         stream.kind = kinds[i];
 
         hr = m_input->CreateAggregateDevice(stream.kind, &stream.id);
-
         if (FAILED(hr)) {
-            const auto location = std::format(L"GameController::Initialize -> CreateAggregateDevice [{}]", deviceNames[i]);
+            (void)EngineLogger::Error(LogChannels::Engine,
+                std::format(L"GameInput CreateAggregateDevice failed | device={} | hr=0x{:08X}",
+                    deviceNames[i], static_cast<uint32_t>(hr)));
+
             Shutdown();
-            return EngineUtility::ErrorMassage(hr, location);
+            return hr;
         }
 
         stream.aggregateCreated = true;
@@ -93,7 +99,7 @@ void GameController::Shutdown() {
     Publish();
 }
 
-void GameController::SetInputFocused(bool focused) noexcept {
+void GameController::Set_InputFocused(bool focused) noexcept {
     auto previous = m_focusToken.load(std::memory_order_relaxed);
 
     for (;;) {
@@ -105,7 +111,7 @@ void GameController::SetInputFocused(bool focused) noexcept {
     }
 }
 
-void GameController::BeginFrame() {
+void GameController::Begin_Frame() {
     if (!m_input)return;
 
     m_work.ClearTransient();
@@ -336,7 +342,7 @@ void GameController::Publish() {
     m_snapshot = m_work;
 }
 
-InputSnapshot GameController::GetSnapshot() const {
+InputSnapshot GameController::Get_Snapshot() const {
     std::lock_guard lock{m_snapshotMutex};
     return m_snapshot;
 }

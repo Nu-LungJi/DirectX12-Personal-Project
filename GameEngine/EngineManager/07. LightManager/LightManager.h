@@ -6,6 +6,8 @@
 ENGINE_START
 
 class GameInstance;
+class Scene;
+struct LightingConstants;
 
 class ENGINE_DLL LightManager final : public Interface::Uncopyable {
     friend class GameInstance;
@@ -20,6 +22,9 @@ public:
     void Update();
     
     void Shutdown();
+    
+public:
+    void Collect(const Scene& ActiveScene, LightingConstants& Out) const;
 
 private:
 };
