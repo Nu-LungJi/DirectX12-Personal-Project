@@ -9,7 +9,7 @@
 
 <DxcRoot>$(ExtensionIncludeRoot)DXC\</DxcRoot>
 
-<ClientCommonHeaderDirectories>$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientCommonHeader', '*', System.IO.SearchOption.AllDirectories))</ClientCommonHeaderDirectories>
+<ClientCommonHeaderDirectories Condition="Exists('$(ClientIncludeRoot)ClientCommonHeader')">$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientCommonHeader', '*', System.IO.SearchOption.AllDirectories))</ClientCommonHeaderDirectories>
 
 <ClientLauncherDirectories>$([System.IO.Directory]::GetDirectories('$(ClientIncludeRoot)ClientLauncher', '*', System.IO.SearchOption.AllDirectories))</ClientLauncherDirectories>
 
