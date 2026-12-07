@@ -2,6 +2,7 @@
 
 #include "EngineLogger.h"
 #include "EngineDebugger.h"
+#include "EngineGPUProfiler.h"
 
 #include "MeshResource.h"
 #include "ShaderManager.h"
@@ -414,7 +415,7 @@ void RenderManager::Update() {
     
 }
 
-HRESULT RenderManager::Render() {
+HRESULT RenderManager::Render(EngineGPUProfiler* Profiler) {
     //if (!m_pGraphicDevice || !m_pGraphicDevice->Get_CommandList()) return E_UNEXPECTED;
     
     //const HRESULT Result = m_GeometryPass.Render(*this, std::span<const GeometryDrawItem>(m_DrawItems.data(), m_DrawCount));
@@ -430,22 +431,37 @@ HRESULT RenderManager::Render() {
     auto* List = m_pGraphicDevice->Get_CommandList();
     if (!List) return E_UNEXPECTED;
 
+    if (Profiler) Profiler->Begin_Pass(List, GPUProfilePass::Geometry);
+
     HRESULT Result = m_GeometryPass.Render(
         *this, std::span<const GeometryDrawItem>(m_DrawItems.data(), m_DrawCount));
 
     Clear_DrawList();
     if (FAILED(Result)) return Result;
 
+    if (Profiler) Profiler->End_Pass(List, GPUProfilePass::Geometry);
+
+    if (Profiler) Profiler->Begin_Pass(List, GPUProfilePass::Light);
+
     Result = m_LightingPass.Render(*this, m_LightingConstants);
     if (FAILED(Result)) return Result;
 
+    if (Profiler) Profiler->End_Pass(List, GPUProfilePass::Light);
+
     const bool UsedDebugView = m_DebugViewEnabled;
+    if (Profiler) Profiler->Begin_Pass(List, GPUProfilePass::Output);
+
     if (UsedDebugView)
         Result = m_DebugViewPass.Render(*this);
     else
         Result = m_ToneMappingPass.Render(*this);
     
     if (FAILED(Result)) return Result;
+
+    if (Profiler) {
+        Profiler->End_Pass(List, GPUProfilePass::Output);
+        Profiler->Resolve_Frame(List, UsedDebugView);
+    }
 
     return S_OK;
 }

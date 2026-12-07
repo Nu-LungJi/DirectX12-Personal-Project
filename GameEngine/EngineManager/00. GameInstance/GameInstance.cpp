@@ -22,6 +22,7 @@ HRESULT GameInstance::Initialize(const GraphicDeviceDesc& GraphicDesc) {
     HRESULT Result = m_pGraphicDevice.Initialize(GraphicDesc);
     if (FAILED(Result)) return Result;
     
+    DX_TRY(m_pEngineGPUProfiler.Initialize(m_pGraphicDevice));
     
     DX_TRY(Update_CameraProjection());
     
@@ -56,6 +57,7 @@ void GameInstance::LateUpdate() {
 
 HRESULT GameInstance::Render(Scene& ActiveScene) noexcept {
     const bool WindowResizePending = m_bResizePending;
+    const auto CPUFrameID = EngineCPUProfiler::GetInstance().Get_ActiveFrameID();
 
     if (WindowResizePending) {
         const HRESULT Result =  m_pGraphicDevice.Resize(m_iPendingWidth, m_iPendingHeight);
@@ -77,6 +79,7 @@ HRESULT GameInstance::Render(Scene& ActiveScene) noexcept {
     HRESULT Result = m_pGraphicDevice.Begin_Frame();
     if (Result != S_OK) return Result;
     
+    DX_TRY(m_pEngineGPUProfiler.Begin_Frame(m_pGraphicDevice.Get_FrameIndex()));
     
     auto* CommandList = m_pGraphicDevice.Get_CommandList();
     const auto View = m_pGraphicDevice.Get_CurrentView();
@@ -93,7 +96,7 @@ HRESULT GameInstance::Render(Scene& ActiveScene) noexcept {
     m_pRenderManager.Clear_DrawList();
     
     m_pEngineGUI.Begin_Frame();
-    m_pEngineGUI.Draw_DebugWindow(m_pRenderManager);
+    m_pEngineGUI.Draw_DebugWindow(m_pRenderManager, m_pEngineGPUProfiler);
     m_pEngineGUI.Draw_Hierarchy(ActiveScene);
     m_pEngineGUI.Draw_Detail(ActiveScene);
     m_pEngineGUI.Draw_SelectedGizmo(ActiveScene, m_Camera.Get_View(), m_Camera.Get_Projection());
@@ -108,13 +111,17 @@ HRESULT GameInstance::Render(Scene& ActiveScene) noexcept {
     {
         CPU_PROFILE_SCOPE("m_pRenderManager::Render");
 
-        DX_TRY(m_pRenderManager.Render());
+        DX_TRY(m_pRenderManager.Render(&m_pEngineGPUProfiler));
     }
     
 
     m_pEngineGUI.Render();
     
-    return m_pGraphicDevice.End_Frame();
+    const HRESULT SubmitResult = m_pGraphicDevice.End_Frame();
+    if (FAILED(SubmitResult)) return SubmitResult;
+
+    m_pEngineGPUProfiler.On_FrameSubmitted(CPUFrameID);
+    return SubmitResult;
 }
 
 HRESULT  GameInstance::ShutDown() {
@@ -124,6 +131,7 @@ HRESULT  GameInstance::ShutDown() {
     const HRESULT Result = m_pGraphicDevice.Prepare_Shutdown(CanReleaseResources);
     if (!CanReleaseResources) return Result;
 
+    m_pEngineGPUProfiler.ShutDown();  
     m_pEngineGUI.Shutdown();
     Shutdown_TestMesh();
     m_bResizePending = false;

@@ -5,15 +5,22 @@
 #include "Engine_Debug.h"
 #include "Engine_Interface.h"
 
+#include "EngineGPUProfiler.h"
+
 ENGINE_START
+
+void Draw_CPUFrameGPUTimeline(const GPUFrameTiming& Frame);
+
 class ENGINE_DLL EngineCPUProfilerGUI final : public Interface::EngineEditor {
 public:
-    void Render();
+    void Render(const EngineGPUProfiler& GPUProfiler);
 
     void Set_Open(bool Open) noexcept { m_bOpen = Open; }
 
     [[nodiscard]]
     bool Is_Open() const noexcept { return m_bOpen; }
+    
+    void Update_ComparisonCapture(const EngineGPUProfiler& GPUProfiler);
     
 private:
     // STEP 08: Analysis panels.
@@ -31,6 +38,11 @@ private:
     void Render_CaptureControls(const std::vector<std::shared_ptr<const CPUProfileFrame>>& Frames);
 
     void Select_InspectionFrame(const std::shared_ptr<const CPUProfileFrame>& Frame);
+    
+    void Render_AnalysisPanels(const std::vector<std::shared_ptr<const CPUProfileFrame>>& Frames,
+        const EngineGPUProfiler& GPUProfiler);
+    
+    void Render_ComparisonControls(std::uint64_t LastCompletedCPUFrameID);
     
 private:
     bool m_bOpen = true;
@@ -86,6 +98,26 @@ private:
     static constexpr std::size_t MaxCapturedFrames = 16;
 
     std::vector<std::shared_ptr<const CPUProfileFrame>> m_CapturedFrames;
+    
+private:
+    std::optional<GPUFrameTiming> m_InspectionGPUTiming;
+    
+    struct CapturedFrame {
+        std::shared_ptr<const CPUProfileFrame> CPU;
+        std::optional<GPUFrameTiming> GPU;
+        bool GPUResolved = false;
+    };
+
+    struct ComparisonCapture {
+        std::size_t TargetCount = 0;
+        std::uint64_t LastCPUFrameID = 0;
+        bool Interrupted = false;
+        std::vector<CapturedFrame> Frames;
+    };
+    
+    ComparisonCapture m_ComparisonCaptures[2];
+    int m_ActiveCapture = -1;
+    int m_ComparisonFrameCount = 120;
 };
 ENGINE_END
 

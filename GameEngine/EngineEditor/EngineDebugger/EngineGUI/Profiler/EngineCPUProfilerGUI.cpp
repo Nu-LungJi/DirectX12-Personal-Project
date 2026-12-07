@@ -10,7 +10,7 @@ namespace {
     
 }
 
-void EngineCPUProfilerGUI::Render() {
+void EngineCPUProfilerGUI::Render(const EngineGPUProfiler& GPUProfiler) {
     if (!m_bOpen) return;
     ImGui::SetNextWindowSize(ImVec2(1150.f, 850.f), ImGuiCond_FirstUseEver);
     
@@ -144,12 +144,61 @@ void EngineCPUProfilerGUI::Render() {
 
     ImGui::TextUnformatted("CPU Frame Time History");
 
-    if (ImPlot::BeginPlot("##CPUFrameTimeGraph", ImVec2(-1.f, 280.f), ImPlotFlags_NoTitle)) {
-        ImPlot::SetupAxes("Frame ID", "CPU Time (ms)", ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit);
-        ImPlot::PlotLine("CPU Frame Time", m_FrameIDs.data(), m_FrameTimesMs.data(), static_cast<int>(m_FrameTimesMs.size()));
 
-        ImPlot::EndPlot();
+constexpr std::size_t GraphFrameCount = 120;
+constexpr double BarWidth = 0.8;
+constexpr double BudgetMs = 1000.0 / 60.0;
+
+std::vector<std::shared_ptr<const CPUProfileFrame>> GraphFrames;
+std::vector<double> Positions;
+std::vector<double> Durations;
+
+const auto First = Frames.end() - std::min(Frames.size(), GraphFrameCount);
+for (auto It = First; It != Frames.end(); ++It) {
+    const auto& Frame = *It;
+    if (!Frame || Frame->m_EndTime < Frame->m_StartTime)
+        continue;
+
+    Positions.push_back(static_cast<double>(GraphFrames.size()));
+    Durations.push_back(To_Milliseconds(Frame->m_EndTime - Frame->m_StartTime));
+    GraphFrames.push_back(Frame);
+}
+
+if (!GraphFrames.empty() &&
+    ImPlot::BeginPlot("##CPUFrameTimeGraph", ImVec2(-1.f, 280.f),
+                     ImPlotFlags_NoTitle)) {
+    ImPlot::SetupAxes("Recent frames", "CPU time (ms)",
+                      ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit);
+
+    ImPlot::PlotBars("CPU Frame Time", Positions.data(), Durations.data(),
+                     static_cast<int>(GraphFrames.size()), BarWidth);
+
+    const double LineX[] = { -0.5, Positions.back() + 0.5 };
+    const double LineY[] = { BudgetMs, BudgetMs };
+    ImPlot::PlotLine("60 FPS budget", LineX, LineY, 2);
+
+    if (ImPlot::IsPlotHovered()) {
+        const ImPlotPoint Mouse = ImPlot::GetPlotMousePos();
+
+        for (std::size_t Index = 0; Index < GraphFrames.size(); ++Index) {
+            if (std::abs(Mouse.x - Positions[Index]) > BarWidth / 2.0 ||
+                Mouse.y < 0.0 || Mouse.y > Durations[Index])
+                continue;
+
+            const auto& Frame = GraphFrames[Index];
+            ImGui::SetTooltip("Frame #%llu\nCPU: %.3f ms",
+                              static_cast<unsigned long long>(Frame->m_FrameID),
+                              Durations[Index]);
+
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+                Select_InspectionFrame(Frame);
+
+            break;
+        }
     }
+    
+    ImPlot::EndPlot();
+}
     
     // --------------------------------------------------
     // 5. Storage information
@@ -179,13 +228,164 @@ void EngineCPUProfilerGUI::Render() {
     ImGui::Spacing();
     ImGui::Separator();
 
-    Render_AnalysisPanels(Frames);
+    Render_AnalysisPanels(Frames, GPUProfiler);
 
     ImGui::End();
 }
 
+void EngineCPUProfilerGUI::Update_ComparisonCapture(
+    const EngineGPUProfiler& GPUProfiler) {
+    if (m_ActiveCapture < 0)
+        return;
+
+    auto& Capture = m_ComparisonCaptures[m_ActiveCapture];
+
+    if (Capture.Frames.size() < Capture.TargetCount) {
+        const auto Recent = EngineCPUProfiler::GetInstance().Get_Recent_Frames(240);
+
+        for (const auto& Frame : Recent) {
+            if (!Frame || Frame->m_FrameID <= Capture.LastCPUFrameID)
+                continue;
+
+            if (Frame->m_FrameID != Capture.LastCPUFrameID + 1) {
+                Capture.Interrupted = true;
+                m_ActiveCapture = -1;
+                return;
+            }
+
+            Capture.Frames.push_back({ Frame, std::nullopt, false });
+            Capture.LastCPUFrameID = Frame->m_FrameID;
+
+            if (Capture.Frames.size() == Capture.TargetCount)
+                break;
+        }
+    }
+
+    bool AllGPUResolved = true;
+    for (auto& Frame : Capture.Frames) {
+        if (!Frame.GPUResolved) {
+            const auto ID = Frame.CPU->m_FrameID;
+            Frame.GPU = GPUProfiler.Find_ByCPUFrameID(ID);
+            Frame.GPUResolved = Frame.GPU.has_value() ||
+                                !GPUProfiler.Is_ReadbackPending(ID);
+        }
+
+        AllGPUResolved &= Frame.GPUResolved;
+    }
+
+    if (Capture.Frames.size() == Capture.TargetCount && AllGPUResolved)
+        m_ActiveCapture = -1;
+}
+
+void EngineCPUProfilerGUI::Render_ComparisonControls(std::uint64_t LastCompletedCPUFrameID) {
+    ImGui::SliderInt("Capture frames", &m_ComparisonFrameCount, 1, 120);
+
+    ImGui::BeginDisabled(m_ActiveCapture >= 0);
+    const bool StartA = ImGui::Button("Capture A");
+    ImGui::SameLine();
+    const bool StartB = ImGui::Button("Capture B");
+    ImGui::EndDisabled();
+
+    if (StartA || StartB) {
+        m_ActiveCapture = StartA ? 0 : 1;
+        auto& Capture = m_ComparisonCaptures[m_ActiveCapture];
+        Capture = {};
+        Capture.TargetCount = static_cast<std::size_t>(m_ComparisonFrameCount);
+
+        const auto ActiveCPUFrameID = EngineCPUProfiler::GetInstance().Get_ActiveFrameID();
+        Capture.LastCPUFrameID = (std::max)(ActiveCPUFrameID, LastCompletedCPUFrameID);
+    }
+
+    for (int Index = 0; Index < 2; ++Index) {
+        const auto& Capture = m_ComparisonCaptures[Index];
+        if (Capture.TargetCount == 0)
+            continue;
+
+        const auto GPUReady = std::count_if(
+            Capture.Frames.begin(), Capture.Frames.end(),
+            [](const CapturedFrame& Frame) { return Frame.GPU.has_value(); });
+
+        ImGui::Text("%c  CPU %zu/%zu  GPU %zu/%zu%s",
+                    'A' + Index, Capture.Frames.size(), Capture.TargetCount,
+                    static_cast<std::size_t>(GPUReady), Capture.TargetCount,
+                    Capture.Interrupted ? "  (history gap)" :
+                    m_ActiveCapture == Index ? "  (capturing)" : "  (finished)");
+    }
+
+    const auto& A = m_ComparisonCaptures[0];
+const auto& B = m_ComparisonCaptures[1];
+
+if (m_ActiveCapture >= 0 || A.Interrupted || B.Interrupted ||
+    A.Frames.empty() || B.Frames.empty())
+    return;
+
+auto DrawMetric = [&](const char* Label, auto ReadMs) {
+    auto Average = [&](const ComparisonCapture& Capture) {
+        double Total = 0.0;
+        std::size_t Count = 0;
+
+        for (const auto& Frame : Capture.Frames) {
+            if (const auto Value = ReadMs(Frame)) {
+                Total += *Value;
+                ++Count;
+            }
+        }
+
+        return std::pair{ Count ? Total / static_cast<double>(Count) : 0.0,
+                          Count };
+    };
+
+    const auto [MeanA, CountA] = Average(A);
+    const auto [MeanB, CountB] = Average(B);
+
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::TextUnformatted(Label);
+
+    ImGui::TableNextColumn();
+    if (CountA) ImGui::Text("%.3f ms (%zu)", MeanA, CountA);
+    else ImGui::TextUnformatted("-");
+
+    ImGui::TableNextColumn();
+    if (CountB) ImGui::Text("%.3f ms (%zu)", MeanB, CountB);
+    else ImGui::TextUnformatted("-");
+
+    ImGui::TableNextColumn();
+    if (CountA && CountB) ImGui::Text("%+.3f ms", MeanB - MeanA);
+    else ImGui::TextUnformatted("-");
+};
+
+if (ImGui::BeginTable("##ProfilerComparison", 4, ImGuiTableFlags_Borders)) {
+    ImGui::TableSetupColumn("Metric");
+    ImGui::TableSetupColumn("A (samples)");
+    ImGui::TableSetupColumn("B (samples)");
+    ImGui::TableSetupColumn("B - A");
+    ImGui::TableHeadersRow();
+
+    DrawMetric("CPU Frame", [](const CapturedFrame& Frame) {
+        return std::optional<double>{
+            To_Milliseconds(Frame.CPU->m_EndTime - Frame.CPU->m_StartTime)
+        };
+    });
+
+    auto DrawGPU = [&](const char* Label, double GPUFrameTiming::* Member) {
+        DrawMetric(Label, [&](const CapturedFrame& Frame) -> std::optional<double> {
+            if (Frame.GPU)
+                return (*Frame.GPU).*Member;
+            return std::nullopt;
+        });
+    };
+
+    DrawGPU("Geometry", &GPUFrameTiming::m_dGeometryMs);
+    DrawGPU("Light", &GPUFrameTiming::m_dLightMs);
+    DrawGPU("Output", &GPUFrameTiming::m_dOutputMs);
+
+    ImGui::EndTable();
+}
+}
+
 // 분석할 프레임 선택, 분석 결과 캐싱, Statistics 갱신, 3개 패널 배치.
-void EngineCPUProfilerGUI::Render_AnalysisPanels(const std::vector<std::shared_ptr<const CPUProfileFrame>>& Frames) {
+void EngineCPUProfilerGUI::Render_AnalysisPanels(const std::vector<std::shared_ptr<const CPUProfileFrame>>& Frames, const EngineGPUProfiler& GPUProfiler) {
     if (Frames.empty() || !Frames.back())
         return;
 
@@ -247,16 +447,37 @@ void EngineCPUProfilerGUI::Render_AnalysisPanels(const std::vector<std::shared_p
         m_LastStatisticsWindow = m_StatisticsWindow;
     }
 
-    {
+    
         // STEP 09 : CPU Timeline
         ImGui::Spacing();
         ImGui::Separator();
 
         Render_Timeline(*Frame, m_FrameAnalysis);
 
+        const auto CPUFrameID = Frame->m_FrameID;
+        auto Timing = GPUProfiler.Find_ByCPUFrameID(CPUFrameID);
+
+        if (m_InspectionFrame) {
+            if (Timing)
+                m_InspectionGPUTiming = Timing;
+
+            if (m_InspectionGPUTiming &&
+                m_InspectionGPUTiming->m_iCPUFrameID == CPUFrameID) {
+                Timing = m_InspectionGPUTiming;
+                }
+        }
+
+    if (Timing) {
+        Draw_CPUFrameGPUTimeline(*Timing);
+    } else if (GPUProfiler.Is_ReadbackPending(CPUFrameID)) {
+        ImGui::TextDisabled("Waiting for GPU timing...");
+    } else {
+        ImGui::TextDisabled("No GPU timing for this frame.");
+    }
+        
         ImGui::Spacing();
         ImGui::Separator();
-    }
+    
     
     // Arrange three panels horizontally.
     constexpr ImGuiTableFlags Flags =

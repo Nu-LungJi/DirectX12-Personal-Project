@@ -43,6 +43,7 @@ class GameInstance;
 class ShaderResource;
 class MeshResource;
 
+class EngineGPUProfiler;
 
 inline constexpr uint32_t MaxGeometryDrawCount = 256;
 
@@ -142,7 +143,7 @@ public:
 	
     void    Update();
     
-    HRESULT Render();
+    HRESULT Render(EngineGPUProfiler* Profiler = nullptr);
     
     void    ShutDown();
     

@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include "EngineGPUProfiler.h"
 #include "Engine_Default.h"
 #include "Engine_Interface.h"
 #include "EngineComponent/GameObject/GameObject.h"
@@ -11,6 +12,7 @@ namespace ax::NodeEditor { struct EditorContext; }
 ENGINE_START
 class GraphicDevice;
 class RenderManager;
+class EngineGPUProfiler;
 
 class ENGINE_DLL EngineGUI final : public Interface::Uncopyable {
 public:
@@ -18,7 +20,7 @@ public:
     void Shutdown();
 
     void Begin_Frame();
-    void Draw_DebugWindow(RenderManager& Renderer);
+    void Draw_DebugWindow(RenderManager& Renderer, const EngineGPUProfiler& GPUProfiler);
     void Render() const;
     
 public:
@@ -64,6 +66,8 @@ private:
     
 private:
     int m_iGizmoOperation = 0;
+    bool m_bGPUProfilerOpen = false;
+    std::optional<GPUFrameTiming> m_PinnedGPUFrame;
 private:
     // EngineGUI class private members
     EngineCPUProfilerGUI m_CPUProfilerPanel;
@@ -75,5 +79,7 @@ private:
     ObjectID m_SelectedObjectID = InvalidObjectID;
     
 private:
+    std::vector<GPUFrameTiming> m_GPUCaptureA;
+    std::vector<GPUFrameTiming> m_GPUCaptureB;
 };
 ENGINE_END

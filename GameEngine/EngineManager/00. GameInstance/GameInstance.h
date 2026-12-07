@@ -8,6 +8,7 @@
 #include "LightManager.h"
 #include "EngineUtility.h"
 #include "Camera.h"
+#include "EngineGPUProfiler.h"
 #include "EngineGUI.h"
 #include "EngineModelLoader.h"
 #include "MeshResource.h"
@@ -105,6 +106,7 @@ private:
 	
 	EngineGUI		m_pEngineGUI;
 	EngineCPUProfilerGUI m_pEngineCPUProfiler;
+	EngineGPUProfiler m_pEngineGPUProfiler;
 	
 private:
     std::atomic<bool> m_pTimeResetRequested{false};

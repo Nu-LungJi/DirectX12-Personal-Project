@@ -2,12 +2,356 @@
 #include "GraphicDevice.h"
 #include "GraphicsTypes.h"
 #include "RenderManager.h"
+#include "EngineGPUProfiler.h"
 #include "EngineComponent/Scene/Scene.h"
 #include "EngineComponent/LightComponent/LightComponent.h"
 #include "EngineComponent/MeshRenderer/MeshRenderer.h"
 
 ENGINE_USE
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+
+namespace {
+    void Draw_GPUFrameHistory(const EngineGPUProfiler& Profiler, std::optional<GPUFrameTiming>& PinnedFrame) {
+        const auto& History = Profiler.Get_FrameHistory();
+        if (History.empty())
+            return;
+
+        static std::vector<double> FrameIDs;
+        static std::vector<double> PassTotalsMs;
+        FrameIDs.clear();
+        PassTotalsMs.clear();
+        FrameIDs.reserve(History.size());
+        PassTotalsMs.reserve(History.size());
+
+        for (const auto& Frame : History) {
+            FrameIDs.push_back(static_cast<double>(Frame.m_iFrameID));
+            PassTotalsMs.push_back(Frame.Get_MeasuredPassTotalMs());
+        }
+
+        ImGui::Text("GPU Frame History (%zu frames)", History.size());
+
+        if (ImPlot::BeginPlot("##GPUFrameHistory", ImVec2(-1.f, 200.f), ImPlotFlags_NoTitle)) {
+            ImPlot::SetupAxes("GPU Frame ID", "Time (ms)",
+                              ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit);
+
+            ImPlot::PlotBars("Measured passes", FrameIDs.data(), PassTotalsMs.data(),
+                             static_cast<int>(History.size()), 0.8);
+
+            const double BudgetMs = 1000.0 / 60.0;
+            const double LineX[] = { FrameIDs.front() - 0.5, FrameIDs.back() + 0.5 };
+            const double LineY[] = { BudgetMs, BudgetMs };
+            ImPlot::PlotLine("60 FPS budget", LineX, LineY, 2);
+            
+            if (ImPlot::IsPlotHovered()) {
+                const ImPlotPoint Mouse = ImPlot::GetPlotMousePos();
+                constexpr double HalfBarWidth = 0.4;  // 기존 PlotBars 너비가 0.8
+
+                for (const auto& Frame : History) {
+                    const double CenterX = static_cast<double>(Frame.m_iFrameID);
+                    const double Height = Frame.Get_MeasuredPassTotalMs();
+
+                    if (std::abs(Mouse.x - CenterX) > HalfBarWidth)
+                        continue;
+
+                    if (Mouse.y < 0.0 || Mouse.y > Height)
+                        continue;
+
+                    ImGui::SetTooltip(
+                        "GPU frame #%llu\nMeasured passes: %.3f ms\nClick to pin",
+                        static_cast<unsigned long long>(Frame.m_iFrameID),
+                        Height);
+
+                    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+                        PinnedFrame = Frame;
+
+                    break;
+                }
+            }
+            
+            ImPlot::EndPlot();
+        }
+    }
+    
+    void Draw_GPUPassTimeline(const GPUFrameTiming& Frame, bool IsPinned) {
+    struct PassRow {
+        const char* Name;
+        double StartMs;
+        double DurationMs;
+        ImU32 Color;
+    };
+        
+    const PassRow Rows[] = {
+        { "Geometry", Frame.m_dGeometryStartMs, Frame.m_dGeometryMs,
+          IM_COL32(75, 155, 225, 255) },
+
+        { "Light", Frame.m_dLightStartMs, Frame.m_dLightMs,
+          IM_COL32(235, 175, 70, 255) },
+
+        { Frame.m_bUsedDebugView ? "Debug View" : "Tone Mapping",
+          Frame.m_dOutputStartMs, Frame.m_dOutputMs,
+          IM_COL32(95, 190, 135, 255) }
+    };
+
+    double EndMs = 0.0;
+    for (const auto& Row : Rows)
+        EndMs = (std::max)(EndMs, Row.StartMs + Row.DurationMs);
+
+    ImGui::TextUnformatted("GPU Pass Timeline");
+
+    if (EndMs <= 0.0) {
+        ImGui::TextDisabled("No measurable GPU pass duration.");
+        return;
+    }
+
+    // 마지막으로 그린 고정 프레임. 0은 Live 상태를 뜻한다.
+    static uint64_t LastPinnedFrameID = 0;
+
+    bool FitRequested = false;
+    if (IsPinned) {
+        ImGui::SameLine();
+        FitRequested = ImGui::SmallButton("Fit Frame");
+    }
+
+    if (!ImPlot::BeginPlot("##GPUPassTimeline", ImVec2(-1.f, 160.f),
+                           ImPlotFlags_NoTitle | ImPlotFlags_NoLegend))
+        return;
+
+    const ImPlotAxisFlags XFlags =
+        IsPinned ? ImPlotAxisFlags_None : ImPlotAxisFlags_Lock;
+
+    ImPlot::SetupAxes("Time from Geometry start (ms)", nullptr,
+                      XFlags,
+                      ImPlotAxisFlags_Lock | ImPlotAxisFlags_Invert);
+
+    const bool NewPinnedFrame = IsPinned && LastPinnedFrameID != Frame.m_iFrameID;
+
+    if (!IsPinned || NewPinnedFrame || FitRequested) {
+        ImPlot::SetupAxisLimits(ImAxis_X1, 0.0, EndMs * 1.03, ImGuiCond_Always);
+    }
+
+    // 세 패스의 행 위치는 고정한다.
+    ImPlot::SetupAxisLimits(ImAxis_Y1, -0.5, 2.5, ImGuiCond_Always);
+
+    LastPinnedFrameID = IsPinned ? Frame.m_iFrameID : 0;
+
+    const double Ticks[] = { 0.0, 1.0, 2.0 };
+    const char* Labels[] = { Rows[0].Name, Rows[1].Name, Rows[2].Name };
+    ImPlot::SetupAxisTicks(ImAxis_Y1, Ticks, 3, Labels);
+
+    ImDrawList* DrawList = ImPlot::GetPlotDrawList();
+    const ImPlotPoint Mouse = ImPlot::GetPlotMousePos();
+    const bool Hovered = ImPlot::IsPlotHovered();
+
+    ImPlot::PushPlotClipRect();
+
+    for (int i = 0; i < 3; ++i) {
+        const auto& Row = Rows[i];
+        const double PassEndMs = Row.StartMs + Row.DurationMs;
+        const double Top = i - 0.28;
+        const double Bottom = i + 0.28;
+
+        const ImVec2 Min = ImPlot::PlotToPixels(Row.StartMs, Top);
+        const ImVec2 Max = ImPlot::PlotToPixels(PassEndMs, Bottom);
+        DrawList->AddRectFilled(Min, Max, Row.Color);
+
+        if (Hovered && Mouse.x >= Row.StartMs && Mouse.x <= PassEndMs &&
+            Mouse.y >= Top && Mouse.y <= Bottom) {
+            ImGui::SetTooltip("%s\nStart: %.3f ms\nEnd: %.3f ms\nDuration: %.3f ms",
+                              Row.Name, Row.StartMs, PassEndMs, Row.DurationMs);
+        }
+    }
+
+    ImPlot::PopPlotClipRect();
+    ImPlot::EndPlot();
+}
+    
+    struct GPUPassStats {
+        std::size_t SampleCount = 0;
+        double TotalMs = 0.0;
+        double MaxMs = 0.0;
+        GPUFrameTiming WorstFrame{};
+
+        void Add(const GPUFrameTiming& Frame, double DurationMs) {
+            if (SampleCount == 0 || DurationMs > MaxMs) {
+                MaxMs = DurationMs;
+                WorstFrame = Frame;
+            }
+
+            TotalMs += DurationMs;
+            ++SampleCount;
+        }
+    };
+    
+    template <typename FrameRange>
+    std::array<GPUPassStats, 5> Calculate_GPUStats(const FrameRange& Frames) {
+        std::array<GPUPassStats, 5> Stats{};
+
+        for (const auto& Frame : Frames) {
+            Stats[0].Add(Frame, Frame.m_dGeometryMs);
+            Stats[1].Add(Frame, Frame.m_dLightMs);
+
+            const std::size_t OutputRow = Frame.m_bUsedDebugView ? 3 : 2;
+            Stats[OutputRow].Add(Frame, Frame.m_dOutputMs);
+
+            Stats[4].Add(Frame, Frame.Get_MeasuredPassTotalMs());
+        }
+
+        return Stats;
+    }
+    
+    void Draw_GPUPassStatistics(const EngineGPUProfiler& Profiler, std::optional<GPUFrameTiming>& PinnedFrame) {
+    const auto& History = Profiler.Get_FrameHistory();
+
+    static std::array<GPUPassStats, 5> Stats{};
+    static std::size_t FrameCount = 0;
+    static uint64_t LastSampledFrameID = 0;
+    static double NextRefreshTime = 0.0;
+
+    if (History.empty()) {
+        FrameCount = 0;
+        LastSampledFrameID = 0;
+        NextRefreshTime = 0.0;
+        return;
+    }
+
+    const double Now = ImGui::GetTime();
+    const uint64_t LatestID = History.back().m_iFrameID;
+
+    if (FrameCount == 0 || LatestID < LastSampledFrameID || Now >= NextRefreshTime) {
+        Stats = Calculate_GPUStats<std::deque<GPUFrameTiming>>(History);
+        
+        FrameCount = History.size();
+        LastSampledFrameID = LatestID;
+        NextRefreshTime = Now + 1.0;
+    }
+
+    ImGui::Text("Pass Statistics | Latest %zu frames", FrameCount);
+
+    constexpr ImGuiTableFlags Flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp;
+
+    if (!ImGui::BeginTable("##GPUPassStatistics", 5, Flags))
+        return;
+
+    ImGui::TableSetupColumn("Pass");
+    ImGui::TableSetupColumn("Samples");
+    ImGui::TableSetupColumn("Avg (ms)");
+    ImGui::TableSetupColumn("Max (ms)");
+    ImGui::TableSetupColumn("Peak frame");
+    ImGui::TableHeadersRow();
+
+    const char* Names[] = { "Geometry", "Light", "Tone Mapping", "Debug View", "Measured Pass Total" };
+
+    for (std::size_t i = 0; i < Stats.size(); ++i) {
+        const auto& Row = Stats[i];
+        ImGui::TableNextRow();
+
+        ImGui::TableSetColumnIndex(0);
+        ImGui::TextUnformatted(Names[i]);
+
+        ImGui::TableSetColumnIndex(1);
+        ImGui::Text("%zu", Row.SampleCount);
+
+        if (Row.SampleCount == 0) {
+            for (int Column = 2; Column < 5; ++Column) {
+                ImGui::TableSetColumnIndex(Column);
+                ImGui::TextDisabled("-");
+            }
+            continue;
+        }
+
+        ImGui::TableSetColumnIndex(2);
+        ImGui::Text("%.3f", Row.TotalMs / static_cast<double>(Row.SampleCount));
+
+        ImGui::TableSetColumnIndex(3);
+        ImGui::Text("%.3f", Row.MaxMs);
+
+        ImGui::TableSetColumnIndex(4);
+        char Label[64];
+        std::snprintf(Label, sizeof(Label), "#%llu",
+                      static_cast<unsigned long long>(Row.WorstFrame.m_iFrameID));
+
+        // 여러 패스가 같은 프레임에서 최대가 되어도 버튼 ID는 행마다 고유하다.
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::SmallButton(Label))
+            PinnedFrame = Row.WorstFrame;
+        ImGui::PopID();
+    }
+
+    ImGui::EndTable();
+}
+    
+    void Draw_GPUTimingPanel(const EngineGPUProfiler& Profiler, std::optional<GPUFrameTiming>& PinnedFrame) {
+        Draw_GPUFrameHistory(Profiler, PinnedFrame);
+        
+        ImGui::Separator();
+        Draw_GPUPassStatistics(Profiler, PinnedFrame);
+        
+        const auto& Latest = Profiler.Get_LatestTiming();
+        if (Latest.m_iFrameID == 0) {
+            PinnedFrame.reset();
+            ImGui::TextDisabled("Waiting for the first completed GPU frame...");
+            return;
+        }
+
+        if (PinnedFrame.has_value()) {
+            if (ImGui::SmallButton("Live"))
+                PinnedFrame.reset();
+
+            ImGui::SameLine();
+        }
+
+        static GPUFrameTiming LiveTiming{};
+        static double NextRefreshTime = 0.0;
+
+        const double Now = ImGui::GetTime();
+
+        if (PinnedFrame.has_value()) {
+            // Live 버튼을 누르면 그 프레임에 바로 최신 결과를 가져온다.
+            NextRefreshTime = 0.0;
+        }
+        else if (LiveTiming.m_iFrameID == 0 ||  Latest.m_iFrameID < LiveTiming.m_iFrameID || Now >= NextRefreshTime) {
+            LiveTiming = Latest;
+            NextRefreshTime = Now + 1.0;
+        }
+
+        const GPUFrameTiming& Timing = PinnedFrame ? *PinnedFrame : LiveTiming;
+
+        ImGui::Text("%s | GPU frame #%llu",
+                    PinnedFrame ? "Pinned" : "Live",
+                    static_cast<unsigned long long>(Timing.m_iFrameID));
+
+        Draw_GPUPassTimeline(Timing, PinnedFrame.has_value());
+        constexpr ImGuiTableFlags Flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH;
+
+        if (ImGui::BeginTable("##GPUProfilerPasses", 2, Flags)) {
+            ImGui::TableSetupColumn("Render pass", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("GPU time (ms)", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableHeadersRow();
+
+            const auto DrawRow = [](const char* Name, double Milliseconds) {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0);
+                ImGui::TextUnformatted(Name);
+                ImGui::TableSetColumnIndex(1);
+                ImGui::Text("%.4f", Milliseconds);
+            };
+
+            DrawRow("Geometry", Timing.m_dGeometryMs);
+            DrawRow("Light", Timing.m_dLightMs);
+            DrawRow(Timing.m_bUsedDebugView ? "Debug View" : "Tone Mapping", Timing.m_dOutputMs);
+
+            ImGui::EndTable();
+        }
+
+        const double PassTotalMs = Timing.m_dGeometryMs + Timing.m_dLightMs + Timing.m_dOutputMs;
+
+        ImGui::Text("Measured Pass Total: %.4f ms", PassTotalMs);
+    }
+} // namespace
+
+void ENGINE::Draw_CPUFrameGPUTimeline(const GPUFrameTiming& Frame) {
+    Draw_GPUPassTimeline(Frame, false);
+}
 
 HRESULT EngineGUI::Initialize(GraphicDevice& Device) {
     if (m_pGraphicDevice) return E_UNEXPECTED;
@@ -228,6 +572,7 @@ void EngineGUI::Draw_ObjectNode(const Scene& scene, const GameObject& object)
 }
 
 void EngineGUI::Shutdown() {
+    m_PinnedGPUFrame.reset();
     if (!m_pGraphicDevice) return;
 
     m_bInitialized = false;
@@ -271,7 +616,7 @@ void ENGINE::EngineGUI::Begin_Frame() {
     ImGuizmo::BeginFrame();
 }
 
-void ENGINE::EngineGUI::Draw_DebugWindow(RenderManager& Renderer) {
+void ENGINE::EngineGUI::Draw_DebugWindow(RenderManager& Renderer, const EngineGPUProfiler& GPUProfiler) {
     if (!m_bInitialized) return;
     if (ImGui::Begin("Engine Debugger")) {
         ImGui::TextUnformatted("ImGui Connected.");
@@ -279,6 +624,9 @@ void ENGINE::EngineGUI::Draw_DebugWindow(RenderManager& Renderer) {
 
         if (ImGui::Button("Open CPU Profiler")) {
             m_CPUProfilerPanel.Set_Open(true);
+        }
+        if (ImGui::Button("Open GPU Profiler")) {
+            m_bGPUProfilerOpen = true;
         }
         if (ImGui::Button("Open Material Editor")) {
             m_MaterialEditor.Set_Open(true);
@@ -312,7 +660,34 @@ void ENGINE::EngineGUI::Draw_DebugWindow(RenderManager& Renderer) {
     ImGui::End();
     
     // Draw the profiler as an independent ImGui window.
-    m_CPUProfilerPanel.Render();
+    m_CPUProfilerPanel.Render(GPUProfiler);
+    if (m_bGPUProfilerOpen) {
+        ImGui::SetNextWindowSize(ImVec2(360.0f, 220.0f), ImGuiCond_FirstUseEver);
+        if (ImGui::Begin("GPU Profiler", &m_bGPUProfilerOpen)) {
+            Draw_GPUTimingPanel(GPUProfiler, m_PinnedGPUFrame);
+
+            ImGui::SeparatorText("Capture Comparison");
+
+            const auto& History = GPUProfiler.Get_FrameHistory();
+
+            ImGui::BeginDisabled(History.empty());
+
+            if (ImGui::Button("Capture recent frames as A"))
+                m_GPUCaptureA.assign(History.begin(), History.end());
+
+            ImGui::SameLine();
+
+            if (ImGui::Button("Capture recent frames as B"))
+                m_GPUCaptureB.assign(History.begin(), History.end());
+
+            ImGui::EndDisabled();
+
+            ImGui::Text("A: %zu frames   B: %zu frames",
+                        m_GPUCaptureA.size(), m_GPUCaptureB.size());
+        }
+
+        ImGui::End();  // GPU Profiler 창 끝
+    }
     m_MaterialEditor.Draw(m_pNodeEditor);
 }
 

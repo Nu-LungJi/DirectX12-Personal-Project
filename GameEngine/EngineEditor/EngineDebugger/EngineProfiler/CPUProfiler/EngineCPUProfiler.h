@@ -28,6 +28,11 @@ public:
 
     void End_Scope(const CPUProfileScopeHandle& Handle) noexcept;
 
+    [[nodiscard]]
+    std::uint64_t Get_ActiveFrameID() const noexcept {
+        return m_ActiveFrameID.load(std::memory_order_relaxed);
+    }
+    
 public:
     // Frame profiling.
     [[nodiscard]] bool Begin_Frame();
