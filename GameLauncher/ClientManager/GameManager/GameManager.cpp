@@ -33,6 +33,20 @@ void GameManager::Update() {
     }
 
     m_MainScene.Update(static_cast<float>(Time.Get_DeltaTime()));
+    
+    if (Input.focused && Input.keyboard.IsPressed(ENGINE::VirtualKey::KEY_F)) {
+        DirectX::XMFLOAT3 Target{};
+
+        if (m_pGameInstance.Try_GetSelectedObjectPosition(m_MainScene, Target)) {
+            constexpr float FocusDistance = 5.f;
+            const HRESULT Result = m_DynamicCamera.Focus_On(Target, FocusDistance);
+
+            if (FAILED(Result)) {
+                (void)ENGINE::EngineLogger::Error("DynamicCamera focus failed: 0x{:08X}",
+                    static_cast<unsigned int>(Result));
+            }
+        }
+    }
 }
 
 void GameManager::LateUpdate() {

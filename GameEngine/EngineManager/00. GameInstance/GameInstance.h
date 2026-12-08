@@ -90,6 +90,8 @@ public:
 		return m_pEngineGUI.Handle_Message(Window, Message, WParam, LParam);
 	}
 	
+	bool Try_GetSelectedObjectPosition(Scene& ActiveScene, DirectX::XMFLOAT3& OutPosition) const noexcept;
+	
 private:
 	void Update_LightingConstants(const Scene& ActiveScene);
 	HRESULT Update_CameraProjection(Camera& TargetCamera);

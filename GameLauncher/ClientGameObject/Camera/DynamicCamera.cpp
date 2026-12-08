@@ -1,5 +1,12 @@
 ﻿#include "DynamicCamera.h"
 
+namespace {
+    DirectX::XMVECTOR Calculate_Forward(float Yaw, float Pitch) noexcept {
+        const float CosPitch = std::cos(Pitch);
+        return DirectX::XMVectorSet(std::sin(Yaw) * CosPitch, std::sin(Pitch), std::cos(Yaw) * CosPitch, 0.f);
+    }
+}
+
 void DynamicCamera::Unlock_Cursor() noexcept {
     if (!m_bCursorLocked || !ClipCursor(nullptr))
         return;
@@ -10,6 +17,20 @@ void DynamicCamera::Unlock_Cursor() noexcept {
         ShowCursor(TRUE);
         --m_CursorHideCalls;
     }
+}
+
+HRESULT DynamicCamera::Focus_On(const DirectX::XMFLOAT3& Target, float Distance) {
+    using namespace DirectX;
+
+    const float Yaw = Get_Yaw();
+    const float Pitch = Get_Pitch();
+
+    const XMVECTOR Forward = Calculate_Forward(Yaw, Pitch);
+
+    XMFLOAT3 Position{};
+    XMStoreFloat3(&Position, XMLoadFloat3(&Target) - Forward * Distance);
+
+    return Set_Pose(Position, Yaw, Pitch);
 }
 
 bool DynamicCamera::Lock_CursorToCenter() noexcept {
@@ -39,6 +60,29 @@ bool DynamicCamera::Lock_CursorToCenter() noexcept {
     return true;
 }
 
+float DynamicCamera::Update_MoveSpeed(const ENGINE::InputSnapshot& Input) noexcept {
+    using ENGINE::VirtualKey;
+
+    constexpr float SpeedStep = 1.f;
+    constexpr float MinMoveSpeed = 1.f;
+    constexpr float MaxMoveSpeed = 20.f;
+    constexpr float BoostMultiplier = 3.f;
+
+    const auto& Keyboard = Input.keyboard;
+    const bool ShiftDown = Keyboard.IsDown(VirtualKey::KEY_SHIFT);
+
+    const bool IncreaseSpeed = Keyboard.IsPressed(VirtualKey::KEY_NUMPAD_ADD) ||
+        (ShiftDown && Keyboard.IsPressed(VirtualKey::KEY_EQUAL));
+
+    const bool DecreaseSpeed = Keyboard.IsPressed(VirtualKey::KEY_NUMPAD_SUBTRACT) ||
+        Keyboard.IsPressed(VirtualKey::KEY_MINUS);
+
+    const float SpeedDirection = static_cast<float>(IncreaseSpeed) - static_cast<float>(DecreaseSpeed);
+
+    m_fMoveSpeed = std::clamp(m_fMoveSpeed + SpeedDirection * SpeedStep, MinMoveSpeed, MaxMoveSpeed);
+    return ShiftDown ? m_fMoveSpeed * BoostMultiplier : m_fMoveSpeed;
+}
+
 
 HRESULT DynamicCamera::Update(const ENGINE::InputSnapshot& Input, float DeltaTime) {
     using namespace DirectX;
@@ -46,7 +90,6 @@ HRESULT DynamicCamera::Update(const ENGINE::InputSnapshot& Input, float DeltaTim
 
     constexpr float Sensitivity = 0.002f;
     constexpr float PitchLimit = XM_PIDIV2 - 0.01f;
-    constexpr float MoveSpeed = 5.f;
     
     if (!Input.focused || !m_hWindow || GetForegroundWindow() != m_hWindow || IsIconic(m_hWindow)) {
         Unlock_Cursor();
@@ -70,6 +113,8 @@ HRESULT DynamicCamera::Update(const ENGINE::InputSnapshot& Input, float DeltaTim
         return S_OK;
     }
     
+    const float Speed = Update_MoveSpeed(Input);
+    
     float Yaw = Get_Yaw();
     float Pitch = Get_Pitch();
 
@@ -79,8 +124,7 @@ HRESULT DynamicCamera::Update(const ENGINE::InputSnapshot& Input, float DeltaTim
             -PitchLimit, PitchLimit);
     }
 
-    const float CosPitch = std::cos(Pitch);
-    const XMVECTOR Forward = XMVectorSet(std::sin(Yaw) * CosPitch, std::sin(Pitch), std::cos(Yaw) * CosPitch, 0.f);
+    const XMVECTOR Forward = Calculate_Forward(Yaw, Pitch);
     const XMVECTOR Right = XMVectorSet(std::cos(Yaw), 0.f, -std::sin(Yaw), 0.f);
     const XMVECTOR Up = XMVectorSet(0.f, 1.f, 0.f, 0.f);
 
@@ -95,10 +139,15 @@ HRESULT DynamicCamera::Update(const ENGINE::InputSnapshot& Input, float DeltaTim
     if (XMVectorGetX(XMVector3LengthSq(Move)) > 1.f)
         Move = XMVector3Normalize(Move);
 
-    const float Speed = Input.keyboard.IsDown(VirtualKey::KEY_SHIFT) ? MoveSpeed * 3.f : MoveSpeed;
+    const XMVECTOR KeyboardDisplacement = Move * (Speed * DeltaTime);
 
-    DirectX::XMFLOAT3 Position;
-    XMStoreFloat3(&Position, XMLoadFloat3(&Get_Position()) + Move * (Speed * DeltaTime));
+    constexpr float WheelMovePerNotch = 0.25f;
+    const float WheelNotches = Input.historyLost ? 0.f : static_cast<float>(Input.wheelDeltaY) / static_cast<float>(WHEEL_DELTA);
+
+    const XMVECTOR WheelDisplacement = Forward * (WheelNotches * WheelMovePerNotch);
+
+    XMFLOAT3 Position;
+    XMStoreFloat3(&Position, XMLoadFloat3(&Get_Position()) + KeyboardDisplacement + WheelDisplacement);
 
     return Set_Pose(Position, Yaw, Pitch);
 }

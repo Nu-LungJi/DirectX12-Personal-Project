@@ -32,3 +32,10 @@ Bin/
 !Extension/GameInput/native/lib/x64/GameInput.lib
 !Extension/GameInput/native/lib/arm64/GameInput.lib
 
+# Prebuilt DirectXTK and fastgltf dependencies
+!/Extension/DirectXTK/Debug/
+!/Extension/DirectXTK/Debug/DirectXTK12.lib
+!/Extension/ModelLoader/Debug/
+!/Extension/ModelLoader/Debug/fastgltf*.lib
+!/Extension/ModelLoader/Release/
+!/Extension/ModelLoader/Release/fastgltf*.lib

@@ -44,6 +44,10 @@ public:
         m_SelectedObjectID = InvalidObjectID;
     }
     
+    ObjectID Get_SelectedObjectID() const noexcept {
+        return m_SelectedObjectID;
+    }
+    
 private:
     HRESULT Initialize_Context();
     HRESULT Initialize_Platform(HWND Window);

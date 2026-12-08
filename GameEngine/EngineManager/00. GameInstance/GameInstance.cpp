@@ -302,3 +302,12 @@ HRESULT GameInstance::Set_ActiveCamera(Camera& NewCamera) {
     m_pActiveCamera = &NewCamera;
     return S_OK;
 }
+
+bool GameInstance::Try_GetSelectedObjectPosition(Scene& ActiveScene, DirectX::XMFLOAT3& OutPosition) const noexcept {
+    const auto* Selected = ActiveScene.Find_Object(m_pEngineGUI.Get_SelectedObjectID());
+
+    if (!Selected) return false;
+
+    OutPosition = Selected->Get_Transform().Get_Position();
+    return true;
+}
